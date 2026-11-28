@@ -37,4 +37,7 @@ public static class AuthRoles
 
     /// <summary>Visión administrativa completa (directora, asistente o soporte).</summary>
     public const string Admins = $"{Director},{Assistant},{Developer}";
+
+    /// <summary>Fuerza de ventas autorizada a ver precios de capitalización e incentivos.</summary>
+    public const string SalesTeam = $"{Director},{Assistant},{Leader},{Consultant},{Developer}";
 }

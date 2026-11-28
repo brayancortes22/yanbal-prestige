@@ -4,6 +4,9 @@ import { ArrowRight, CheckCircle2, Flame } from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
 import { formatCop } from '../../utils/payments';
 
+const FALLBACK_LINE_IMG =
+  'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=800&q=80';
+
 export const LineAccordion: React.FC = () => {
   const { linesAccordion, products, orders } = useConfig();
   const [activeLineId, setActiveLineId] = useState<string>(linesAccordion[0]?.id || 'line-solar');
@@ -63,21 +66,21 @@ export const LineAccordion: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-4 h-auto lg:h-[480px]">
+        <div className="flex flex-col lg:flex-row gap-4 h-auto lg:h-[480px] min-w-0">
           {linesAccordion.map((line) => {
             const isActive = line.id === activeLineId;
             return (
               <div
                 key={line.id}
                 onClick={() => setActiveLineId(line.id)}
-                className={`relative rounded-3xl overflow-hidden cursor-pointer transition-all duration-500 ease-out flex flex-col justify-end p-6 sm:p-8 ${
+                className={`relative min-w-0 rounded-3xl overflow-hidden cursor-pointer transition-all duration-500 ease-out flex flex-col justify-end p-6 sm:p-8 ${
                   isActive
                     ? 'lg:flex-[3] min-h-[420px] shadow-2xl ring-2 ring-orange-500/50'
                     : 'lg:flex-[1] min-h-[140px] lg:min-h-0 bg-stone-900/80 hover:bg-stone-900/60'
                 }`}
               >
                 <img
-                  src={line.image}
+                  src={line.image?.trim() || FALLBACK_LINE_IMG}
                   alt={line.title}
                   className={`absolute inset-0 w-full h-full object-cover transition-transform duration-700 ${
                     isActive ? 'scale-105 opacity-50' : 'opacity-30'
@@ -85,11 +88,15 @@ export const LineAccordion: React.FC = () => {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/70 to-transparent" />
 
-                <div className="relative z-10 text-white space-y-3">
-                  <span className="text-[10px] tracking-widest uppercase font-bold text-orange-400 block">
+                <div className="relative z-10 min-w-0 text-white space-y-3">
+                  <span className="text-[10px] tracking-widest uppercase font-bold text-orange-400 block truncate">
                     {line.tagline}
                   </span>
-                  <h3 className="font-editorial text-xl sm:text-2xl lg:text-3xl font-bold leading-tight">
+                  <h3
+                    className={`font-editorial font-bold leading-tight break-words min-w-0 ${
+                      isActive ? 'text-xl sm:text-2xl lg:text-3xl' : 'text-lg sm:text-xl'
+                    }`}
+                  >
                     {line.title}
                   </h3>
 
@@ -120,7 +127,7 @@ export const LineAccordion: React.FC = () => {
                           className="flex w-full max-w-md items-center gap-3 rounded-2xl border border-white/15 bg-white/10 p-2.5 text-left backdrop-blur-md transition-colors hover:bg-white/20"
                         >
                           <img
-                            src={bestSellers.get(line.id)!.image}
+                            src={bestSellers.get(line.id)!.image?.trim() || FALLBACK_LINE_IMG}
                             alt={bestSellers.get(line.id)!.name}
                             className="h-12 w-12 shrink-0 rounded-xl object-cover"
                           />
@@ -141,11 +148,12 @@ export const LineAccordion: React.FC = () => {
                       )}
                       <div className="pt-2">
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleExplore(line.categoryFilter);
                           }}
-                          className="px-5 py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+                          className="min-h-[44px] px-5 py-2.5 rounded-full bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-2 shadow-lg transition-all cursor-pointer"
                         >
                           <span>Ver Productos de {line.title}</span>
                           <ArrowRight className="w-4 h-4" />

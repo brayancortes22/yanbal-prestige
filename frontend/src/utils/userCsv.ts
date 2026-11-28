@@ -85,6 +85,8 @@ export function parseUserCsv(csvText: string, existingUsers: AppUser[] = []): Pa
   const idxLider = headers.findIndex((h) => h.includes('lider') || h.includes('leader'));
 
   const parsedRows: ParsedUserRow[] = [];
+  const existingEmails = new Set(existingUsers.map((u) => u.email.trim().toLowerCase()));
+  const seenEmailsInFile = new Set<string>();
 
   for (let i = 1; i < lines.length; i++) {
     const cols = parseCsvLine(lines[i]);
@@ -104,14 +106,32 @@ export function parseUserCsv(csvText: string, existingUsers: AppUser[] = []): Pa
       parsedRows.push({ rowNumber: i + 1, raw, error: 'El nombre completo es obligatorio.' });
       continue;
     }
-    if (!email.trim() || !email.includes('@')) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       parsedRows.push({ rowNumber: i + 1, raw, error: 'Correo electrónico inválido o ausente.' });
+      continue;
+    }
+    if (existingEmails.has(cleanEmail)) {
+      parsedRows.push({ rowNumber: i + 1, raw, error: 'Correo ya registrado en la red.' });
+      continue;
+    }
+    if (seenEmailsInFile.has(cleanEmail)) {
+      parsedRows.push({ rowNumber: i + 1, raw, error: 'Correo duplicado dentro del archivo.' });
       continue;
     }
 
     // Normalización de Rol
     const normalizedRolKey = rolRaw.toLowerCase().trim();
     const role: UserRole = VALID_ROLES[normalizedRolKey] || 'CONSULTORA';
+    if (role === 'SUPER_ADMIN') {
+      parsedRows.push({
+        rowNumber: i + 1,
+        raw,
+        error: 'El rol Desarrollador solo se configura desde variables de entorno.',
+      });
+      continue;
+    }
+    seenEmailsInFile.add(cleanEmail);
 
     // Resolución inteligente de Líder de Zona
     let resolvedLeaderId: string | undefined = undefined;

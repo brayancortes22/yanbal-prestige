@@ -31,6 +31,7 @@ public class DatabaseBackupWorker : BackgroundService
             {
                 await CreateBackupAsync();
                 PurgeOldBackups();
+                await PurgeOldTelemetryAsync(stoppingToken);
             }
             catch (Exception ex)
             {
@@ -87,5 +88,14 @@ public class DatabaseBackupWorker : BackgroundService
                 }
             }
         }
+    }
+
+    private async Task PurgeOldTelemetryAsync(CancellationToken ct)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var telemetry = scope.ServiceProvider.GetRequiredService<Interfaces.ITelemetryService>();
+        var purged = await telemetry.PurgeOlderThanDaysAsync(30, ct);
+        if (purged > 0)
+            _logger.LogInformation("DatabaseBackupWorker: Telemetría obsoleta (>30d) purgada: {Count} registros", purged);
     }
 }

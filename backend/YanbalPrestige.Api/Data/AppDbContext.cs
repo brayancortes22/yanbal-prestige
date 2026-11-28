@@ -11,6 +11,10 @@ public class AppDbContext : DbContext
 
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
+    public DbSet<Campaign> Campaigns => Set<Campaign>();
+    public DbSet<CoverageZone> CoverageZones => Set<CoverageZone>();
+    public DbSet<RelatedProduct> RelatedProducts => Set<RelatedProduct>();
+    public DbSet<SystemNotification> Notifications => Set<SystemNotification>();
     public DbSet<User> Users => Set<User>();
     public DbSet<ConsultantClient> ConsultantClients => Set<ConsultantClient>();
     public DbSet<PasswordResetPin> PasswordResetPins => Set<PasswordResetPin>();
@@ -24,6 +28,9 @@ public class AppDbContext : DbContext
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<SiteMaintenanceState> MaintenanceStates => Set<SiteMaintenanceState>();
+    public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
+    public DbSet<PdfAiExtractionCache> PdfAiExtractionCaches => Set<PdfAiExtractionCache>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +53,27 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(p => p.Category)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Product>()
+            .HasOne(p => p.CampaignRef)
+            .WithMany()
+            .HasForeignKey(p => p.CampaignId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Campaign>()
+            .HasIndex(c => c.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<CoverageZone>()
+            .HasIndex(z => z.Name)
+            .IsUnique();
+
+        modelBuilder.Entity<RelatedProduct>()
+            .HasIndex(r => new { r.ProductId, r.RelatedId })
+            .IsUnique();
+
+        modelBuilder.Entity<SystemNotification>()
+            .HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
 
         // Índice único en correos de usuarios
         modelBuilder.Entity<User>()
@@ -112,5 +140,8 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<OrderPayment>()
             .HasIndex(p => p.OrderId);
+
+        modelBuilder.Entity<ActivityLog>()
+            .HasIndex(a => a.CreatedAt);
     }
 }

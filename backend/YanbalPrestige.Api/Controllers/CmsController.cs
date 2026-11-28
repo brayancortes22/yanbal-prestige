@@ -29,7 +29,15 @@ public class CmsController : ControllerBase
 
     [HttpPost("slides")]
     [Authorize(Roles = AuthRoles.ContentManagers)]
-    public async Task<IActionResult> SaveSlide([FromBody] HeroSlide slide) => Ok(await _cmsService.SaveHeroSlideAsync(slide));
+    public async Task<IActionResult> SaveSlide([FromBody] HeroSlide slide)
+    {
+        if (string.IsNullOrWhiteSpace(slide.Title) || slide.Title.Trim().Length < 3)
+            return BadRequest(new { message = "El título del banner es obligatorio (mínimo 3 caracteres)." });
+        if (!Services.Implementations.ProductValidationHelper.IsSafeMediaUrl(slide.ImageUrl))
+            return BadRequest(new { message = "La URL de imagen del banner no es válida." });
+        slide.Title = slide.Title.Trim();
+        return Ok(await _cmsService.SaveHeroSlideAsync(slide));
+    }
 
     [HttpDelete("slides/{id}")]
     [Authorize(Roles = AuthRoles.ContentManagers)]
@@ -58,6 +66,13 @@ public class CmsController : ControllerBase
     [Authorize(Roles = AuthRoles.ContentManagers)]
     public async Task<IActionResult> SaveVideo([FromBody] VideoTip video)
     {
+        if (string.IsNullOrWhiteSpace(video.Title) || video.Title.Trim().Length < 3)
+            return BadRequest(new { message = "El título del video es obligatorio (mínimo 3 caracteres)." });
+        if (string.IsNullOrWhiteSpace(video.VideoUrl) ||
+            !Services.Implementations.ProductValidationHelper.IsSafeMediaUrl(video.VideoUrl))
+            return BadRequest(new { message = "La URL del video es obligatoria y debe ser segura." });
+
+        video.Title = video.Title.Trim();
         var r = await _cmsService.SaveVideoTipAsync(video);
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -85,6 +100,27 @@ public class CmsController : ControllerBase
     [Authorize(Roles = AuthRoles.ContentManagers)]
     public async Task<IActionResult> SaveEvent([FromBody] EventItem eventItem)
     {
+        if (string.IsNullOrWhiteSpace(eventItem.Title) || eventItem.Title.Trim().Length < 3)
+            return BadRequest(new { message = "El título del evento es obligatorio (mínimo 3 caracteres)." });
+
+        if (!Services.Implementations.ProductValidationHelper.IsSafeMediaUrl(eventItem.Image))
+            return BadRequest(new { message = "La imagen del evento no tiene una URL válida." });
+
+        if (string.Equals(eventItem.Modality?.Trim(), "Presencial", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(eventItem.Location))
+        {
+            return BadRequest(new { message = "Debes indicar la ubicación para un evento presencial." });
+        }
+
+        if (!string.IsNullOrWhiteSpace(eventItem.Date) &&
+            DateTime.TryParse(eventItem.Date, out var parsedStart))
+        {
+            var colombiaToday = DateTime.UtcNow.AddHours(-5).Date;
+            if (parsedStart.Date < colombiaToday)
+                return BadRequest(new { message = "No se puede publicar un evento en una fecha anterior al día de hoy." });
+        }
+
+        eventItem.Title = eventItem.Title.Trim();
         var r = await _cmsService.SaveEventAsync(eventItem);
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();

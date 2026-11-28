@@ -1,11 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
+import { CampaignCountdown } from '../common/CampaignCountdown';
 
 export const DigitalCatalogBanner: React.FC = () => {
   const navigate = useNavigate();
-  const { digitalCatalog } = useConfig();
+  const { digitalCatalog, announcements } = useConfig();
 
   return (
     <section className="py-12 bg-white">
@@ -23,16 +24,28 @@ export const DigitalCatalogBanner: React.FC = () => {
               <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-lg">
                 {digitalCatalog.description}
               </p>
-              <div className="pt-2 flex flex-wrap gap-4">
+
+              {(announcements.campaignCountdownActive ?? true) && (
+                <div className="pt-1">
+                  <CampaignCountdown
+                    endDateIso={announcements.campaignEndDate}
+                    campaignName={announcements.campaignName}
+                    variant="card"
+                  />
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap gap-3">
                 <button
+                  type="button"
                   onClick={() => {
                     navigate('/catalogo');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="px-6 py-3 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                  className="px-6 py-3 rounded-full bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Explorar Productos del Catálogo</span>
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>Explorar Tienda & Campaña Vigente</span>
                 </button>
               </div>
             </div>

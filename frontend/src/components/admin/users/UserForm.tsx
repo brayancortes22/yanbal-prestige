@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserCheck, X, ShieldCheck, Crown, Sparkles } from 'lucide-react';
 import type { AppUser, UserRole } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
+import { isValidDocumentId, isValidEmail, isValidPhone } from '../../../utils/formValidators';
 
 interface UserFormProps {
   editingUser: AppUser | null;
@@ -69,8 +70,20 @@ export const UserForm: React.FC<UserFormProps> = ({
     event.preventDefault();
     setError('');
 
-    if (!name.trim() || !email.trim() || !documentId.trim()) {
-      setError('Nombre, correo y cédula son obligatorios.');
+    if (name.trim().length < 3) {
+      setError('El nombre completo es obligatorio (mínimo 3 caracteres).');
+      return;
+    }
+    if (!isValidEmail(email)) {
+      setError('Ingresa un correo electrónico con formato válido.');
+      return;
+    }
+    if (!isValidDocumentId(documentId)) {
+      setError('Ingresa una cédula o documento válido (5 a 20 caracteres).');
+      return;
+    }
+    if (phone.trim() && !isValidPhone(phone)) {
+      setError('Ingresa un número de WhatsApp válido (mínimo 7 dígitos).');
       return;
     }
     const duplicatedEmail = users.some(
@@ -181,7 +194,9 @@ export const UserForm: React.FC<UserFormProps> = ({
           Zona / municipio
           <input
             type="text"
+            list="zorvela-zones"
             value={zone}
+            placeholder="Ej: Bogotá Norte, Medellín, Cali..."
             onChange={(event) => setZone(event.target.value)}
             className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50/50 p-2.5 text-xs font-normal"
           />

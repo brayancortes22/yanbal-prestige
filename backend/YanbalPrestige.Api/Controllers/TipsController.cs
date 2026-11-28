@@ -47,11 +47,17 @@ public class TipsController : ControllerBase
     [Authorize(Roles = AuthRoles.ContentManagers)]
     public async Task<IActionResult> Save([FromBody] Tip tip)
     {
-        if (string.IsNullOrWhiteSpace(tip.Title))
-        {
-            return BadRequest(new { message = "El título es obligatorio." });
-        }
+        if (string.IsNullOrWhiteSpace(tip.Title) || tip.Title.Trim().Length < 4)
+            return BadRequest(new { message = "El título del consejo es obligatorio (mínimo 4 caracteres)." });
 
+        if (string.IsNullOrWhiteSpace(tip.Summary) && string.IsNullOrWhiteSpace(tip.Content))
+            return BadRequest(new { message = "Debes escribir un resumen o contenido para el consejo." });
+
+        if (!Services.Implementations.ProductValidationHelper.IsSafeMediaUrl(tip.Image) ||
+            !Services.Implementations.ProductValidationHelper.IsSafeMediaUrl(tip.VideoUrl))
+            return BadRequest(new { message = "Las URLs multimedia del consejo no son válidas." });
+
+        tip.Title = tip.Title.Trim();
         var r = await _tipService.SaveTipAsync(tip);
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();

@@ -1,13 +1,25 @@
 import type {
   AppUser,
   ConsultantClient,
+  EventItem,
+  HeroSlide,
   MediaItem,
   Order,
   PaymentMethod,
   PaymentRecord,
   Product,
+  ProductCategorySpecs,
+  ProductPurchaseCondition,
+  ProductRelationItem,
+  ProductVariantOption,
+  PromoAcknowledgment,
+  PromoType,
+  TipCategory,
+  TipItem,
   UserRole,
+  VideoTipItem,
 } from '../types';
+import { CATEGORY_LABEL_MAP, normalizeProductCategory } from '../data/categories';
 
 export interface ApiUser {
   id: string;
@@ -48,6 +60,26 @@ export interface ApiProduct {
   commitmentTitle?: string;
   commitmentText?: string;
   isActive: boolean;
+  campaignId?: string | null;
+  campaignName?: string | null;
+  campaignEndDate?: string | null;
+  isPermanent?: boolean;
+  stock?: number | null;
+  minStockAlert?: number;
+  promoType?: string;
+  giftName?: string | null;
+  giftSku?: string | null;
+  variantsJson?: string;
+  consultationQuestionsJson?: string;
+  brandLine?: string | null;
+  netContentValue?: number | null;
+  netContentUnit?: string | null;
+  catalogPage?: number | null;
+  capitalizationPrice?: number | null;
+  purchaseConditionJson?: string;
+  variantSkusJson?: string;
+  categorySpecsJson?: string;
+  relatedProducts?: ProductRelationItem[] | null;
 }
 
 export interface ApiClient {
@@ -62,6 +94,11 @@ export interface ApiClient {
   postalCode?: string;
   city?: string;
   skinType: string;
+  skinSubtone?: string | null;
+  hairType?: string | null;
+  ringSize?: string | null;
+  allergies?: string | null;
+  makeupPreference?: string | null;
   favoriteCategory?: string;
   fragrancePreference?: string | null;
   jewelryPreference?: string | null;
@@ -103,6 +140,7 @@ export interface ApiOrder {
   clientPostalCode?: string | null;
   consultantId: string;
   consultantName: string;
+  consultantPhone?: string | null;
   totalAmount: number;
   paymentStatus: string;
   deliveryStatus: string;
@@ -114,6 +152,8 @@ export interface ApiOrder {
   payments?: ApiPayment[];
   idempotencyKey?: string | null;
   acceptedHabeasData?: boolean;
+  coverageZone?: string | null;
+  promoAcknowledgmentsJson?: string | null;
 }
 
 const numericRole: Record<UserRole, number> = {
@@ -122,7 +162,7 @@ const numericRole: Record<UserRole, number> = {
   CLIENTE: 3,
   LIDER_ZONA: 4,
   ASISTENTE: 5,
-  SUPER_ADMIN: 1,
+  SUPER_ADMIN: 6,
 };
 
 const roleFromApi = (role: number | string): UserRole => {
@@ -192,19 +232,38 @@ export const toApiUser = (user: AppUser) => ({
 });
 
 export const mapApiProduct = (product: ApiProduct): Product => {
-  let steps: string[] = [];
-  try {
-    const parsed = JSON.parse(product.usageStepsJson || '[]');
-    if (Array.isArray(parsed)) steps = parsed.map(String);
-  } catch {
-    steps = [];
-  }
+  const parseJsonArray = (raw?: string): string[] => {
+    try {
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  };
+  const parseJsonObj = <T>(raw: string | undefined, fallback: T): T => {
+    try {
+      const parsed = JSON.parse(raw || '');
+      return parsed && typeof parsed === 'object' ? (parsed as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const steps = parseJsonArray(product.usageStepsJson);
+  const variants = parseJsonArray(product.variantsJson);
+  const consultationQuestions = parseJsonArray(product.consultationQuestionsJson);
+  const variantSkus = parseJsonObj<ProductVariantOption[]>(product.variantSkusJson, []);
+  const purchaseCondition = parseJsonObj<ProductPurchaseCondition>(product.purchaseConditionJson, {});
+  const categorySpecs = parseJsonObj<ProductCategorySpecs>(product.categorySpecsJson, {});
+  const normalizedCat = normalizeProductCategory(product.category);
   return {
     id: product.id,
     code: product.code,
     name: product.name,
-    category: product.category as Product['category'],
-    categoryLabel: product.categoryLabel || product.category,
+    category: normalizedCat,
+    categoryLabel:
+      product.categoryLabel && product.categoryLabel !== product.category
+        ? product.categoryLabel
+        : CATEGORY_LABEL_MAP[normalizedCat],
     price: Number(product.price),
     originalPrice: product.originalPrice ?? undefined,
     image: product.image,
@@ -225,6 +284,26 @@ export const mapApiProduct = (product: ApiProduct): Product => {
     commitmentTitle: product.commitmentTitle,
     commitmentText: product.commitmentText,
     active: product.isActive,
+    campaignId: product.campaignId ?? null,
+    campaignName: product.campaignName ?? null,
+    campaignEndDate: product.campaignEndDate ?? null,
+    isPermanent: product.isPermanent ?? true,
+    stock: product.stock ?? null,
+    minStockAlert: product.minStockAlert ?? 3,
+    promoType: (product.promoType || 'ninguna') as PromoType,
+    giftName: product.giftName ?? null,
+    giftSku: product.giftSku ?? null,
+    variants,
+    consultationQuestions,
+    relatedProducts: product.relatedProducts || [],
+    brandLine: product.brandLine ?? null,
+    netContentValue: product.netContentValue ?? null,
+    netContentUnit: product.netContentUnit ?? null,
+    catalogPage: product.catalogPage ?? null,
+    capitalizationPrice: product.capitalizationPrice ?? null,
+    purchaseCondition: Object.keys(purchaseCondition).length > 0 ? purchaseCondition : null,
+    variantSkus: Array.isArray(variantSkus) ? variantSkus : [],
+    categorySpecs: Object.keys(categorySpecs).length > 0 ? categorySpecs : null,
   };
 };
 
@@ -254,9 +333,30 @@ export const toApiProduct = (product: Product) => ({
   botanicalDesc: product.botanicalDesc || 'Ingredientes activos puros',
   warrantyTitle: product.warrantyTitle || '100% Original Yanbal',
   warrantyDesc: product.warrantyDesc || 'Garantía oficial de fábrica',
-  commitmentTitle: product.commitmentTitle || 'Compromiso Yanbal Prestige',
+  commitmentTitle: product.commitmentTitle || 'Compromiso Zorvela',
   commitmentText: product.commitmentText || '',
   isActive: product.active,
+  campaignId: product.campaignId || null,
+  isPermanent: product.isPermanent ?? true,
+  stock: product.stock ?? null,
+  minStockAlert: product.minStockAlert ?? 3,
+  promoType: product.promoType || 'ninguna',
+  giftName: product.giftName || null,
+  giftSku: product.giftSku || null,
+  variantsJson: JSON.stringify(product.variants || []),
+  consultationQuestionsJson: JSON.stringify(product.consultationQuestions || []),
+  brandLine: product.brandLine || null,
+  netContentValue: product.netContentValue ?? null,
+  netContentUnit: product.netContentUnit || null,
+  catalogPage: product.catalogPage ?? null,
+  capitalizationPrice: product.capitalizationPrice ?? null,
+  purchaseConditionJson: JSON.stringify(product.purchaseCondition || {}),
+  variantSkusJson: JSON.stringify(product.variantSkus || []),
+  categorySpecsJson: JSON.stringify(product.categorySpecs || {}),
+  relatedProducts: (product.relatedProducts || []).map((rel) => ({
+    relatedId: rel.relatedId,
+    reason: rel.reason || '',
+  })),
 });
 
 export const mapApiClient = (client: ApiClient): ConsultantClient => ({
@@ -271,8 +371,15 @@ export const mapApiClient = (client: ApiClient): ConsultantClient => ({
   postalCode: client.postalCode || '',
   city: client.city || '',
   skinType: (client.skinType || 'Mixta') as ConsultantClient['skinType'],
+  skinSubtone: (client.skinSubtone || '') as ConsultantClient['skinSubtone'],
+  hairType: client.hairType || '',
+  ringSize: client.ringSize || '',
+  allergies: client.allergies || '',
+  makeupPreference: client.makeupPreference || '',
   favoriteCategory:
     (client.favoriteCategory || 'Tratamiento Facial') as ConsultantClient['favoriteCategory'],
+  fragrancePreference: client.fragrancePreference || '',
+  jewelryPreference: client.jewelryPreference || '',
   notes: client.notes || '',
   lastContactDate: (client.lastContactDate || new Date().toISOString()).slice(0, 10),
 });
@@ -289,7 +396,14 @@ export const toApiClient = (client: ConsultantClient) => ({
   postalCode: client.postalCode || '',
   city: client.city || '',
   skinType: client.skinType,
+  skinSubtone: client.skinSubtone || '',
+  hairType: client.hairType || '',
+  ringSize: client.ringSize || '',
+  allergies: client.allergies || '',
+  makeupPreference: client.makeupPreference || '',
   favoriteCategory: client.favoriteCategory,
+  fragrancePreference: client.fragrancePreference || '',
+  jewelryPreference: client.jewelryPreference || '',
   notes: client.notes,
   lastContactDate: client.lastContactDate,
 });
@@ -316,6 +430,7 @@ export const mapApiOrder = (order: ApiOrder): Order => ({
   clientPostalCode: order.clientPostalCode || '',
   consultantId: order.consultantId,
   consultantName: order.consultantName,
+  consultantPhone: order.consultantPhone || undefined,
   items: (order.items || []).map((item) => ({
     productId: item.productId,
     productCode: item.productSku,
@@ -329,6 +444,15 @@ export const mapApiOrder = (order: ApiOrder): Order => ({
   deliveryStatus: order.deliveryStatus as Order['deliveryStatus'],
   source: order.source as Order['source'],
   notes: order.notes || undefined,
+  coverageZone: order.coverageZone || undefined,
+  promoAcknowledgments: (() => {
+    try {
+      const parsed = JSON.parse(order.promoAcknowledgmentsJson || '[]');
+      return Array.isArray(parsed) ? (parsed as PromoAcknowledgment[]) : [];
+    } catch {
+      return [];
+    }
+  })(),
   payments: (order.payments || []).map(mapApiPayment),
   createdAt: order.createdAt,
   updatedAt: order.updatedAt,
@@ -346,9 +470,12 @@ export const toApiCreateOrder = (order: Order) => ({
   clientId: order.clientId ?? null,
   consultantId: order.consultantId,
   consultantName: order.consultantName,
+  consultantPhone: order.consultantPhone || undefined,
   idempotencyKey: `web-${order.id}`,
   source: order.source,
   notes: order.notes ?? null,
+  coverageZone: order.coverageZone ?? null,
+  promoAcknowledgmentsJson: JSON.stringify(order.promoAcknowledgments || []),
   items: order.items.map((item) => ({
     productId: item.productId,
     productSku: item.productCode,
@@ -372,3 +499,159 @@ export const toApiPayments = (payments: PaymentRecord[]) =>
     note: payment.note ?? null,
     date: payment.date,
   }));
+
+// ── CMS & Tips ──────────────────────────────────────────────────────────────
+
+export interface ApiHeroSlide {
+  id: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  bgGradient: string;
+  imageUrl: string;
+  buttonText?: string;
+  buttonLink?: string;
+  order?: number;
+  isActive: boolean;
+}
+
+export interface ApiVideoTip {
+  id: string;
+  title: string;
+  duration: string;
+  thumbnailUrl: string;
+  videoUrl: string;
+  category: string;
+  order?: number;
+  isActive: boolean;
+}
+
+export interface ApiTip {
+  id: string;
+  title: string;
+  summary: string;
+  content: string;
+  category: string;
+  image: string;
+  videoUrl?: string | null;
+  author: string;
+  featured: boolean;
+  order: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApiEventItem {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  modality: string;
+  location: string;
+  image: string;
+  description: string;
+  spots: string;
+  isActive?: boolean;
+}
+
+export const mapApiHeroSlide = (s: ApiHeroSlide): HeroSlide => ({
+  id: s.id,
+  title: s.title,
+  subtitle: s.subtitle,
+  desc: s.bgGradient || '',
+  badge: s.tag || '',
+  image: s.imageUrl,
+  active: s.isActive,
+});
+
+export const toApiHeroSlide = (s: HeroSlide, order = 0): ApiHeroSlide => ({
+  id: s.id,
+  title: s.title,
+  subtitle: s.subtitle,
+  tag: s.badge || '',
+  bgGradient: s.desc || '',
+  imageUrl: s.image,
+  buttonText: 'Ver Catálogo',
+  buttonLink: '/catalogo',
+  order,
+  isActive: s.active,
+});
+
+export const mapApiVideoTip = (v: ApiVideoTip): VideoTipItem => ({
+  id: v.id,
+  title: v.title,
+  duration: v.duration,
+  image: v.thumbnailUrl,
+  videoUrl: v.videoUrl || undefined,
+  description: v.category || '',
+  active: v.isActive,
+});
+
+export const toApiVideoTip = (v: VideoTipItem, order = 0): ApiVideoTip => ({
+  id: v.id,
+  title: v.title,
+  duration: v.duration,
+  thumbnailUrl: v.image,
+  videoUrl: v.videoUrl || '',
+  category: v.description || '',
+  order,
+  isActive: v.active,
+});
+
+export const mapApiTip = (t: ApiTip): TipItem => ({
+  id: t.id,
+  title: t.title,
+  summary: t.summary,
+  content: t.content,
+  category: (t.category || 'Rutina') as TipCategory,
+  image: t.image,
+  videoUrl: t.videoUrl || undefined,
+  author: t.author,
+  featured: t.featured,
+  order: t.order,
+  active: t.isActive,
+  createdAt: t.createdAt,
+  updatedAt: t.updatedAt,
+});
+
+export const toApiTip = (t: TipItem): ApiTip => ({
+  id: t.id,
+  title: t.title,
+  summary: t.summary,
+  content: t.content,
+  category: t.category,
+  image: t.image,
+  videoUrl: t.videoUrl ?? null,
+  author: t.author,
+  featured: t.featured,
+  order: t.order,
+  isActive: t.active,
+  createdAt: t.createdAt,
+  updatedAt: t.updatedAt,
+});
+
+export const mapApiEventItem = (e: ApiEventItem): EventItem => ({
+  id: e.id,
+  title: e.title,
+  date: e.date,
+  time: e.time,
+  modality: e.modality as EventItem['modality'],
+  location: e.location,
+  image: e.image,
+  description: e.description,
+  spots: e.spots,
+});
+
+export const toApiEventItem = (e: EventItem): ApiEventItem => ({
+  id: e.id,
+  title: e.title,
+  date: e.date,
+  time: e.time,
+  modality: e.modality,
+  location: e.location,
+  image: e.image,
+  description: e.description,
+  spots: e.spots,
+  isActive: true,
+});

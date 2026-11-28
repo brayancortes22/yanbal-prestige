@@ -7,6 +7,7 @@ import { RegisterPaymentModal } from '../../components/sales/RegisterPaymentModa
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
 import { useIdleTimer } from '../../hooks/useIdleTimer';
+import { useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Order, DeliveryStatus } from '../../types';
@@ -23,7 +24,7 @@ export const ConsultantSalesView: React.FC = () => {
   const { notify } = useToast();
   const confirm = useConfirm();
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
 
@@ -84,7 +85,7 @@ export const ConsultantSalesView: React.FC = () => {
               Ventas Personales de Campaña
             </h2>
             <p className="text-xs text-stone-500">
-              Gestiona el despacho a tus clientas y comparte la factura oficial por WhatsApp.
+              Gestiona el despacho a tus clientas y comparte el comprobante de pedido por WhatsApp.
             </p>
           </div>
           <button

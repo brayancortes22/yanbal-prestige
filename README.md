@@ -1,8 +1,8 @@
-# 🌸 Yanbal Prestige — Monorepo Enterprise
+# 🌸 ZORVELA (Yanbal Prestige) — Monorepo Enterprise
 
-Portal web de alta cosmética, catálogo interactivo y plataforma de gestión para la Red de Consultoras y Directoras Independientes de Yanbal.
+Portal web de alta cosmética, catálogo interactivo y plataforma de gestión comercial para la Red de Consultoras, Líderes y Directoras Independientes de productos Yanbal bajo la identidad **ZORVELA**.
 
-Desarrollado bajo la metodología **Ciclo Completo bscl**, estándar estético **Refero AAA**, modularidad **Ponytail** (<150 líneas por archivo) y arquitectura desacoplada para alto rendimiento.
+Desarrollado bajo la metodología **Ciclo Completo bscl**, estándar estético **Refero AAA**, modularidad **Ponytail** (<150–200 líneas por archivo) y arquitectura desacoplada de alto rendimiento.
 
 ---
 
@@ -62,8 +62,31 @@ Desarrollado bajo la metodología **Ciclo Completo bscl**, estándar estético *
 - **Medios optimizados en el VPS**: fotos a WebP ≤1920 px y videos a MP4
   H.264 ≤1280 px; los archivos retirados o huérfanos se purgan.
 
-Detalle completo en
+- **Identidad ZORVELA, Campañas Temporales y Control de Stock**:
+  - Catálogo oficial con 8 categorías, promociones (`combo`, `2x1`, `con_obsequio`, `descuento`), variantes dinámicas, preguntas de asesoría, relaciones entre productos (`productos_relacionados`), reloj de campaña vigente y desactivación automática de referencias temporales al vencer su campaña (`CampaignLifecycleWorker`).
+  - Vitrina pública limpia para el comprador final (sin botones ni modales de `"Pedir desde el Catálogo"`, rechazando `pedido_catalogo` en API) y bloqueo estricto de fechas pasadas en eventos, campañas y anuncios.
+- **Zonas de Cobertura, Rotación Automática y Notificaciones**: cada pedido web exige zona de cobertura, rota automáticamente entre consultoras activas de esa zona (`zonas_cobertura`), notifica a la consultora y a su líder de zona (`NotificationBell`) y se gestiona desde `/admin/anuncios`.
+- **CRM de Campo, Venta Guiada (`/consultora/ventas/nueva`) y Simulador Ganamás**: ficha de clientas con alergias/sensibilidades, subtono de piel (`C`/`N`/`F`), tipo de cabello, talla de anillo y preferencias; panel inteligente `SaleAdvisorPanel` con alertas médicas y recomendaciones en 1 clic, más simulador privado de escalas C12 (`25%–35%` y niveles `Ganamás`).
+- **Páginas Dedicadas de Importación Masiva (`/admin/catalogo/importar` y `/admin/usuarios/importar`)**:
+  - **Plantilla Excel / CSV de Catálogo (27 columnas C12, retrocompatible con 18)**: soporta línea interna, contenido neto, unidad legal (`ml`/`g`), página de cartilla, precio privado de capitalización, matriz de variantes con SKU propio (`Label:SKU`), condición de combo, advertencias clínicas e imágenes por URL o pegadas.
+  - **Escáner Inteligente de Cartilla PDF en 2 Pasadas + IA Opcional**: extrae páginas multi-producto (`423` SKUs únicos en `COL_2026_C12.pdf`), detecta marcadores numéricos `#1..#20` sobre las fotos para pre-encuadrar el recortador visual (`PdfPageCropperModal`), resuelve precios compartidos (`c/u`) en pliegos dobles enfrentados, soporta SKUs reales de 1 dígito (`3, 7, 8`), cruza `P. Capitalización` desde `Entrenos`, persiste borradores en `IndexedDB` v2 (`BackgroundTasksDock`) y admite extracción multimodal opcional (`Gemini` / `Claude` / `OpenAI`) con caché `SHA-256` en MySQL (`pdf_ai_extraccion_cache`).
+  - **Protección Anti-Duplicados y Anti-Sobrescritura**: bloqueo explícito `HTTP 409 Conflict` en formulario manual (`ProductForm.tsx` + `POST /api/Catalog/products`) si el SKU ya pertenece a otro producto, e indicadores por fila **`Nuevo`** vs **`Actualizará existente`** (con control para omitir existentes en 1 clic) en las vistas previas de Excel/CSV y Escáner PDF.
+- **Blindaje Normativo, Anti-Bots y Mantenimiento (`SUPER_ADMIN` / `DIRECTORA`)**:
+  - Validación atómica obligatoria en frontend (`formValidators.ts`) y backend (`ProductValidationHelper.cs`, rechazando precios `< $100 COP`, nombres basura o URLs inseguras), `BotFilterMiddleware` contra escáneres (`sqlmap`, `nikto`) y peticiones mutantes sin `User-Agent`, bloqueo de correos desechables en `/unete`, compresión `Brotli/Gzip` y comprobantes internos de venta alineados con normativa DIAN (`fiscalDisclaimer.ts`).
+  - `/admin/mantenimiento` expone interruptor global de ventana de mantenimiento (`HTTP 503` con bypass exclusivo `Developer`), salud de MySQL, inventario en riesgo, cierre de campañas vencidas, bitácora `auditoria_eventos` enriquecida con actor y telemetría sanitizada (`registro_actividad_usuarios`).
+
+Detalle completo de la iteración ZORVELA C12, extracción multi-producto y verificación E2E en
+[`docs/REBRANDING_ZORVELA_Y_PEDIDO_CARTILLA_C12.md`](docs/REBRANDING_ZORVELA_Y_PEDIDO_CARTILLA_C12.md).
+Guía técnica del cargue masivo Excel (27 columnas), escáner PDF e IA en
+[`docs/GUIA_CARGUE_MASIVO_EXCEL_Y_BACKEND.md`](docs/GUIA_CARGUE_MASIVO_EXCEL_Y_BACKEND.md).
+Reporte de pruebas de carga (`k6`), seguridad y cierre QA en
+[`docs/REPORTE_QA_RENDIMIENTO_Y_USABILIDAD_20261127.md`](docs/REPORTE_QA_RENDIMIENTO_Y_USABILIDAD_20261127.md).
+Ajuste legal y fiscal de comprobantes internos (DIAN Colombia) en
+[`docs/AJUSTE_FISCAL_COMPROBANTES_2026-11-14.md`](docs/AJUSTE_FISCAL_COMPROBANTES_2026-11-14.md).
+Detalle completo de roles, pagos y búsqueda en
 [`docs/ROLES_PAGOS_BUSQUEDA_E_IMPORTACION.md`](docs/ROLES_PAGOS_BUSQUEDA_E_IMPORTACION.md).
+Modelo Entidad-Relación 3NF canónico y migraciones en
+[`docs/MER_MODELO_DATOS_3NF.md`](docs/MER_MODELO_DATOS_3NF.md).
 Estado de la conexión local en
 [`docs/CONEXION_BASE_DE_DATOS.md`](docs/CONEXION_BASE_DE_DATOS.md).
 Medios y limpieza del VPS en
@@ -248,6 +271,8 @@ Entidades de EF Core en `backend/YanbalPrestige.Api/Entities`:
 | Script | Contenido |
 |---|---|
 | `database/002_cms_tips.sql` | Crea `cms_tips` e índice `(activo, orden)` (idempotente) |
+| `database/006_support_developer_role.sql` | Habilita rol `6` (`Developer` / soporte técnico) en `chk_usuarios_rol` |
+| `database/007_campaigns_zones_promos_alerts.sql` | Crea `campanas`, `zonas_cobertura`, `productos_relacionados` y `notificaciones_sistema` (también aplicado automáticamente al arrancar por `SchemaMigrator.cs`) |
 
 En una base vacía no hace falta: EF crea todo desde las entidades. Para una base con datos, ejecutar el script antes de desplegar la versión que incluye `TipsController`.
 
@@ -289,8 +314,11 @@ En una base vacía no hace falta: EF crea todo desde las entidades. Para una bas
     * `ITokenService` firma tokens con `sub`, `email`, `name` y `role`; `Program.cs` valida emisor, audiencia, firma y vigencia (margen de reloj de 2 minutos).
     * La clave **nunca** vive en `appsettings.json`: se inyecta con la variable de entorno `JWT_KEY` (mínimo 32 caracteres). En `Development`, si falta, se genera una temporal por proceso y se avisa en consola; en producción la API se niega a arrancar.
     * `[Authorize]` por defecto en `Auth`, `Catalog`, `Cms`, `Crm`, `Media` y `Tips`; `[AllowAnonymous]` explícito solo en las lecturas públicas (catálogo, eventos, tips, slides y formulario de captación).
-    * Los roles válidos son los del enum `UserRole`: `Director`, `Consultant` y `Client`. La gestión de contenido exige `Director`.
+    * Los roles válidos son los del enum `UserRole`: `Director` (`1`), `Consultant` (`2`), `Client` (`3`), `Leader` (`4`), `Assistant` (`5`) y `Developer` (`6`). Las políticas compuestas en `AuthRoles` (`Owners`, `ContentManagers`, `SalesTeam`) gobiernan cada controlador.
     * `AuthController` y `MediaController` llevan `[OutputCache(NoStore = true)]` para que la caché de salida no sirva respuestas personalizadas a otro usuario.
+11. **Filtrado Perimetral Anti-Bots y Anti-Correo Desechable (`BotFilterMiddleware.cs`):**
+    * Bloquea con `HTTP 403 Forbidden` herramientas automatizadas de escaneo/explotación (`sqlmap`, `nikto`, `masscan`, `wpscan`, `acunetix`, `nuclei`, etc.) y exige cabecera `User-Agent` legítima en cualquier operación de mutación (`POST`, `PUT`, `PATCH`, `DELETE`).
+    * En `/api/Leads/join`, bloquea dominios de correo desechables (`yopmail`, `mailinator`, `tempmail`, `guerrillamail`, etc.).
 
 ---
 

@@ -5,6 +5,7 @@ import { AdminNav } from '../../components/admin/AdminNav';
 import { AdminLeadsTable } from '../../components/admin/leads/AdminLeadsTable';
 import { PaginationControls } from '../../components/common/PaginationControls';
 import { api, isApiConfigured } from '../../services/api';
+import { useQueryPageState, useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import type { LeadProspect } from '../../types';
 
@@ -17,9 +18,9 @@ export const AdminLeadsView: React.FC = () => {
   const [loading, setLoading] = useState(isApiConfigured());
   const [error, setError] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [roleFilter, setRoleFilter] = useState('ALL');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
+  const [roleFilter, setRoleFilter] = useQueryParamState('role', 'ALL');
+  const [currentPage, setCurrentPage] = useQueryPageState('page');
 
   useEffect(() => {
     if (!isApiConfigured()) {
@@ -78,7 +79,7 @@ export const AdminLeadsView: React.FC = () => {
     <div className="bg-brand-cream min-h-[85vh] animate-fadeIn">
       <AdminNav />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
         <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-[10px] font-bold tracking-widest uppercase text-orange-600 block">
@@ -92,7 +93,9 @@ export const AdminLeadsView: React.FC = () => {
             </p>
           </div>
           <span className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 self-start sm:self-auto">
-            {loading ? 'Cargando…' : `${leads.length} aspirantes`}
+            {loading
+              ? 'Cargando…'
+              : `${leads.length} ${leads.length === 1 ? 'aspirante' : 'aspirantes'}`}
           </span>
         </div>
 

@@ -3,6 +3,8 @@ import { Send, CheckCircle2, ArrowLeft } from 'lucide-react';
 import type { LeadProspect } from '../../types';
 import { TurnstileWidget } from '../common/TurnstileWidget';
 import { api } from '../../services/api';
+import { BRAND_CONFIG } from '../../data/brandConfig';
+import { isValidEmail, isValidPhone } from '../../utils/formValidators';
 
 interface Props {
   initialRole?: string;
@@ -34,6 +36,23 @@ export const JoinForm: React.FC<Props> = ({ initialRole = 'consultora', onBack, 
       return;
     }
 
+    if (formData.fullName.trim().length < 3) {
+      setErrorMsg('Ingresa tu nombre completo (mínimo 3 caracteres).');
+      return;
+    }
+    if (!isValidPhone(formData.phone)) {
+      setErrorMsg('Ingresa un número de WhatsApp o celular válido (mínimo 7 dígitos).');
+      return;
+    }
+    if (!isValidEmail(formData.email || '')) {
+      setErrorMsg('Ingresa un correo electrónico válido.');
+      return;
+    }
+    if (formData.city.trim().length < 2) {
+      setErrorMsg('Indica tu ciudad o municipio.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const result = await api.createLead(formData);
@@ -57,7 +76,7 @@ export const JoinForm: React.FC<Props> = ({ initialRole = 'consultora', onBack, 
           ¡Postulación Recibida con Éxito!
         </h4>
         <p className="text-xs text-emerald-800 max-w-md mx-auto leading-relaxed">
-          Gracias <strong>{formData.fullName}</strong>. Una Directora de Belleza Yanbal Prestige te contactará directamente por WhatsApp ({formData.phone}) para darte la bienvenida al equipo.
+          Gracias <strong>{formData.fullName}</strong>. Una Directora de {BRAND_CONFIG.displayName} te contactará directamente por WhatsApp ({formData.phone}) para darte la bienvenida al equipo.
         </p>
         {onBack && (
           <button
@@ -123,7 +142,6 @@ export const JoinForm: React.FC<Props> = ({ initialRole = 'consultora', onBack, 
             type="tel"
             required
             maxLength={30}
-            pattern="[0-9+()\s-]{7,30}"
             autoComplete="tel"
             placeholder="310 123 4567"
             value={formData.phone}

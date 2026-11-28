@@ -1,5 +1,11 @@
 import type { Order } from '../types';
 import {
+  FISCAL_DOCUMENT_NOTICE,
+  FISCAL_DOCUMENT_SUBTITLE,
+  FISCAL_DOCUMENT_TITLE,
+} from '../data/fiscalDisclaimer';
+import { BRAND_CONFIG } from '../data/brandConfig';
+import {
   PAYMENT_METHOD_LABELS,
   formatCop,
   getBalance,
@@ -59,7 +65,7 @@ export const buildInvoiceHtml = (order: Order): string => {
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<title>Factura ${escapeHtml(order.invoiceNumber)} — Yanbal Prestige</title>
+<title>${escapeHtml(FISCAL_DOCUMENT_TITLE)} ${escapeHtml(order.invoiceNumber)} — ${escapeHtml(BRAND_CONFIG.name)}</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
@@ -89,19 +95,22 @@ export const buildInvoiceHtml = (order: Order): string => {
   .totals td { border: none; padding: 4px 8px; }
   .totals .total td { border-top: 2px solid #3b241d; padding-top: 8px; font-size: 15px; font-weight: 700; }
   .payments-title { margin: 18px 0 4px; font: 700 10px Arial, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: #57534e; }
-  .footer { margin-top: 24px; border-top: 1px solid #e7e5e4; padding-top: 10px; font-size: 9px; color: #78716c; line-height: 1.6; }
+  .fiscal-notice { margin-top: 20px; padding: 10px 12px; border: 1px solid #f59e0b; background: #fffbeb; border-radius: 6px; font-size: 10px; color: #78350f; line-height: 1.5; }
+  .doc-subtitle { margin: 2px 0 6px; font-size: 9px; font-weight: 700; color: #9a3412; text-transform: uppercase; letter-spacing: .5px; }
+  .footer { margin-top: 16px; border-top: 1px solid #e7e5e4; padding-top: 10px; font-size: 9px; color: #78716c; line-height: 1.6; }
   .footer strong { color: #44403c; }
   @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style>
 </head>
 <body>
   <header class="header">
-    <div class="brand">YANBAL <span>Prestige</span><small>Comunidad de belleza</small></div>
+    <div class="brand">${escapeHtml(BRAND_CONFIG.name)}<small>${escapeHtml(BRAND_CONFIG.tagline)}</small></div>
     <div class="doc">
-      <h1>FACTURA DE VENTA</h1>
+      <h1>${escapeHtml(FISCAL_DOCUMENT_TITLE.toUpperCase())}</h1>
+      <p class="doc-subtitle">${escapeHtml(FISCAL_DOCUMENT_SUBTITLE)}</p>
       <p class="number">${escapeHtml(order.invoiceNumber)}</p>
       <p>${escapeHtml(date)}</p>
-      <p>${order.source === 'web_catalogo' ? 'Catálogo web' : 'Venta directa'}</p>
+      <p>${order.notes?.includes('[PEDIDO CARTILLA') ? 'Pedido desde Catálogo' : order.source === 'web_catalogo' || order.source === 'tienda_web' ? 'Pedido desde Tienda' : 'Venta directa'}</p>
     </div>
   </header>
 
@@ -117,7 +126,7 @@ export const buildInvoiceHtml = (order: Order): string => {
     <div class="party">
       <h2>Consultora</h2>
       <p><strong>${escapeHtml(order.consultantName)}</strong></p>
-      <p>Red independiente Yanbal Prestige</p>
+      <p>Tienda Independiente Zorvela</p>
       <p>Estado: ${order.paymentStatus === 'pagado' ? 'Pagado' : order.paymentStatus === 'anulada' ? 'Anulada' : order.paymentStatus === 'abono' ? 'Con abono' : 'Pendiente'}</p>
     </div>
   </section>
@@ -145,9 +154,13 @@ export const buildInvoiceHtml = (order: Order): string => {
 
   ${order.notes ? `<p class="muted"><strong>Nota:</strong> ${escapeHtml(order.notes)}</p>` : ''}
 
+  <div class="fiscal-notice">
+    <strong>Aviso Legal y Tributario:</strong> ${escapeHtml(FISCAL_DOCUMENT_NOTICE)}
+  </div>
+
   <footer class="footer">
-    <strong>Yanbal Prestige</strong> · Comunidad independiente de Consultoras y Directoras autorizadas.<br />
-    Este documento es un comprobante interno de la red. Las marcas y productos son propiedad de Yanbal International.<br />
+    <strong>${escapeHtml(BRAND_CONFIG.name)}</strong> · ${escapeHtml(BRAND_CONFIG.tagline)}.<br />
+    Las marcas y productos son propiedad de Yanbal International.<br />
     Datos tratados conforme a la Ley 1581 de 2012 (Habeas Data Colombia). Documento generado el ${escapeHtml(new Date().toLocaleString('es-CO'))}.
   </footer>
 </body>

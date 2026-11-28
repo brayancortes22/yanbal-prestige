@@ -1,6 +1,12 @@
 import React from 'react';
-import { X, Printer, Share2, Sparkles, History, Mail } from 'lucide-react';
+import { X, Printer, Share2, Sparkles, History, Mail, AlertTriangle } from 'lucide-react';
 import type { Order } from '../../types';
+import {
+  FISCAL_DOCUMENT_NOTICE,
+  FISCAL_DOCUMENT_SUBTITLE,
+  FISCAL_DOCUMENT_TITLE,
+} from '../../data/fiscalDisclaimer';
+import { BRAND_CONFIG } from '../../data/brandConfig';
 import {
   PAYMENT_METHOD_LABELS,
   formatCop,
@@ -9,6 +15,7 @@ import {
 } from '../../utils/payments';
 import { printInvoice } from '../../utils/invoiceDocument';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { trackActivity } from '../../utils/telemetryTracker';
 
 interface InvoiceModalProps {
   order: Order | null;
@@ -31,9 +38,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
       balance <= 0
         ? `✅ *PAGADO:* ${formatCop(paid)} COP`
         : `💵 *Abonado:* ${formatCop(paid)} COP\n⏳ *Saldo pendiente:* ${formatCop(balance)} COP`;
-    const msg = `👑 *YANBAL PRESTIGE - FACTURA OFICIAL*\n🧾 *N° Factura:* ${order.invoiceNumber}\n🗓️ *Fecha:* ${new Date(order.createdAt).toLocaleDateString('es-CO')}\n👩‍💼 *Consultora:* ${order.consultantName}\n👤 *Clienta:* ${order.clientName} (${order.clientPhone})\n📍 *Ciudad:* ${order.clientCity}${order.clientAddress ? ' - ' + order.clientAddress : ''}\n\n📦 *Detalle del Pedido:*\n${itemsList}\n\n💰 *TOTAL: ${formatCop(order.totalAmount)} COP*\n${paymentLine}\n🚚 *Estado Entrega:* ${order.deliveryStatus.toUpperCase()}\n\n¡Gracias por tu confianza en Yanbal Prestige! ✨`;
+    const msg = `👑 *${BRAND_CONFIG.name} - COMPROBANTE INTERNO DE PEDIDO*\n🧾 *N° Comprobante:* ${order.invoiceNumber}\n🗓️ *Fecha:* ${new Date(order.createdAt).toLocaleDateString('es-CO')}\n👩‍💼 *Asesora:* ${order.consultantName}\n👤 *Clienta:* ${order.clientName} (${order.clientPhone})\n📍 *Ciudad:* ${order.clientCity}${order.clientAddress ? ' - ' + order.clientAddress : ''}\n\n📦 *Detalle del Pedido:*\n${itemsList}\n\n💰 *TOTAL: ${formatCop(order.totalAmount)} COP*\n${paymentLine}\n🚚 *Estado Entrega:* ${order.deliveryStatus.toUpperCase()}\n\n⚠️ _Nota: ${FISCAL_DOCUMENT_SUBTITLE}._\n\n¡Gracias por tu confianza en ${BRAND_CONFIG.name}! ✨`;
     const cleanPhone = order.clientPhone.replace(/\D/g, '');
     const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
+    trackActivity({
+      category: 'invoice',
+      action: 'COMPARTIR_FACTURA_WHATSAPP',
+      detail: `Comprobante ${order.invoiceNumber} compartido`,
+    });
     window.open(url, '_blank');
   };
 
@@ -42,7 +54,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
       .map((it) => `- ${it.quantity}x ${it.productName} (${it.productCode}): ${formatCop(it.subtotal)}`)
       .join('\n');
     const body = [
-      `Factura ${order.invoiceNumber}`,
+      `${FISCAL_DOCUMENT_TITLE} ${order.invoiceNumber}`,
       `Fecha: ${new Date(order.createdAt).toLocaleDateString('es-CO')}`,
       `Clienta: ${order.clientName}`,
       `Consultora: ${order.consultantName}`,
@@ -53,8 +65,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
       `Total: ${formatCop(order.totalAmount)}`,
       `Abonado: ${formatCop(paid)}`,
       `Saldo: ${formatCop(balance)}`,
+      '',
+      `Aviso Fiscal: ${FISCAL_DOCUMENT_NOTICE}`,
     ].join('\n');
-    const subject = `Factura ${order.invoiceNumber} - Yanbal Prestige`;
+    const subject = `${FISCAL_DOCUMENT_TITLE} ${order.invoiceNumber} - ${BRAND_CONFIG.name}`;
+    trackActivity({
+      category: 'invoice',
+      action: 'ENVIAR_FACTURA_EMAIL',
+      detail: `Comprobante ${order.invoiceNumber} preparado para correo`,
+    });
     window.location.href = `mailto:${order.clientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
@@ -71,13 +90,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
+                trackActivity({
+                  category: 'invoice',
+                  action: 'IMPRIMIR_COMPROBANTE_PDF',
+                  detail: `Comprobante ${order.invoiceNumber}`,
+                });
                 if (!printInvoice(order)) window.print();
               }}
               className="px-3 py-1.5 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-              title="Abre una factura A4 limpia para imprimir o guardar como PDF"
+              title="Abre una versión A4 limpia para imprimir o guardar como PDF"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Factura PDF</span>
+              <span>Comprobante PDF</span>
             </button>
             <button
               onClick={handleShareWhatsApp}
@@ -107,10 +131,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
             <div>
               <div className="flex items-center gap-1.5 text-orange-600 font-bold tracking-widest text-xs uppercase mb-1">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Yanbal Prestige</span>
+                <span>{BRAND_CONFIG.name}</span>
               </div>
-              <h2 className="font-editorial text-2xl font-bold text-stone-900">Factura de Venta</h2>
-              <p className="text-xs text-stone-500">Red Independiente de Liderazgo y Belleza Yanbal</p>
+              <h2 className="font-editorial text-2xl font-bold text-stone-900">{FISCAL_DOCUMENT_TITLE}</h2>
+              <p className="text-xs text-stone-500">{BRAND_CONFIG.tagline}</p>
+              <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                {FISCAL_DOCUMENT_SUBTITLE}
+              </p>
             </div>
             <div className="text-left sm:text-right text-xs space-y-1">
               <p className="font-bold text-sm text-stone-900">{order.invoiceNumber}</p>
@@ -147,6 +174,22 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
               {order.notes && <p className="text-stone-500 text-[11px] italic mt-1">Nota: {order.notes}</p>}
             </div>
           </div>
+
+          {order.promoAcknowledgments && order.promoAcknowledgments.length > 0 && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs space-y-1">
+              <span className="font-bold uppercase tracking-wider text-amber-900 text-[10px] block">
+                Constancia ante reclamos · Promociones informadas
+              </span>
+              {order.promoAcknowledgments.map((ack, idx) => (
+                <p key={idx} className="text-[11px] text-amber-950">
+                  <strong className="font-mono">[{ack.productCode}]</strong> {ack.conditionSummary} —{' '}
+                  <span className="font-semibold">
+                    Confirmado por {ack.actor} ({new Date(ack.acknowledgedAt).toLocaleString('es-CO')})
+                  </span>
+                </p>
+              ))}
+            </div>
+          )}
 
           <div className="border border-stone-200 rounded-2xl overflow-hidden">
             <table className="w-full text-xs text-left">
@@ -210,6 +253,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
               </div>
               <span className="block text-[10px] text-stone-400">IVA incluido</span>
             </div>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/80 bg-amber-50/90 p-3.5 text-[11px] leading-relaxed text-amber-950">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <p>
+              <strong className="font-semibold">Aviso Tributario:</strong> {FISCAL_DOCUMENT_NOTICE}
+            </p>
           </div>
         </div>
       </div>

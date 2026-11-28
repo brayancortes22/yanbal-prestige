@@ -4,6 +4,7 @@ import { ConsultantNav } from '../../components/consultant/ConsultantNav';
 import { ConsultantCatalogTable } from '../../components/consultant/ConsultantCatalogTable';
 import { PaginationControls } from '../../components/common/PaginationControls';
 import { useConfig } from '../../context/ConfigContext';
+import { useQueryPageState, useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import type { Product } from '../../types';
 
@@ -12,9 +13,9 @@ const PAGE_SIZE = 15;
 export const ConsultantCatalogView: React.FC = () => {
   const { products } = useConfig();
   const { notify } = useToast();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
+  const [categoryFilter, setCategoryFilter] = useQueryParamState('cat', 'ALL');
+  const [currentPage, setCurrentPage] = useQueryPageState('page');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedQuoteId, setCopiedQuoteId] = useState<string | null>(null);
 
@@ -45,7 +46,7 @@ export const ConsultantCatalogView: React.FC = () => {
   };
 
   const handleCopyQuote = (product: Product) => {
-    const quoteText = `✨ *${product.name}* (Ref: ${product.code})\n💰 Precio Especial: $${product.price.toLocaleString('es-CO')} COP${product.originalPrice && product.originalPrice > product.price ? ` (Antes: $${product.originalPrice.toLocaleString('es-CO')})` : ''}\n📦 Envío seguro a todo Colombia con Yanbal Prestige.`;
+    const quoteText = `✨ *${product.name}* (Ref: ${product.code})\n💰 Precio Especial: $${product.price.toLocaleString('es-CO')} COP${product.originalPrice && product.originalPrice > product.price ? ` (Antes: $${product.originalPrice.toLocaleString('es-CO')})` : ''}\n📦 Envío seguro a todo Colombia con Zorvela.`;
     void navigator.clipboard.writeText(quoteText);
     setCopiedQuoteId(product.id);
     notify('Datos del producto copiados para enviar a tu clienta.');
@@ -100,8 +101,11 @@ export const ConsultantCatalogView: React.FC = () => {
                 <option value="rostro">Tratamiento Facial / Rostro</option>
                 <option value="perfumes">Perfumería Fina</option>
                 <option value="maquillaje">Maquillaje</option>
-                <option value="joyeria">Joyería Artesanal</option>
+                <option value="joyeria">Joyería Fina</option>
                 <option value="solar">Protección Solar Total Block</option>
+                <option value="cuidado">Cuidado Personal</option>
+                <option value="hombre">Mundo Hombre</option>
+                <option value="ninos">Bebés & Niños</option>
               </select>
             </div>
           </div>

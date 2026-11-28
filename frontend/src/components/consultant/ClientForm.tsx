@@ -24,8 +24,22 @@ interface ClientFormProps {
   setPostalCode: (v: string) => void;
   skinType: ConsultantClient['skinType'];
   setSkinType: (v: ConsultantClient['skinType']) => void;
+  skinSubtone: NonNullable<ConsultantClient['skinSubtone']>;
+  setSkinSubtone: (v: NonNullable<ConsultantClient['skinSubtone']>) => void;
+  hairType: string;
+  setHairType: (v: string) => void;
+  ringSize: string;
+  setRingSize: (v: string) => void;
   favoriteCategory: ConsultantClient['favoriteCategory'];
   setFavoriteCategory: (v: ConsultantClient['favoriteCategory']) => void;
+  allergies: string;
+  setAllergies: (v: string) => void;
+  makeupPreference: string;
+  setMakeupPreference: (v: string) => void;
+  fragrancePreference: string;
+  setFragrancePreference: (v: string) => void;
+  jewelryPreference: string;
+  setJewelryPreference: (v: string) => void;
   notes: string;
   setNotes: (v: string) => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -52,8 +66,22 @@ export const ClientForm: React.FC<ClientFormProps> = ({
   setPostalCode,
   skinType,
   setSkinType,
+  skinSubtone,
+  setSkinSubtone,
+  hairType,
+  setHairType,
+  ringSize,
+  setRingSize,
   favoriteCategory,
   setFavoriteCategory,
+  allergies,
+  setAllergies,
+  makeupPreference,
+  setMakeupPreference,
+  fragrancePreference,
+  setFragrancePreference,
+  jewelryPreference,
+  setJewelryPreference,
   notes,
   setNotes,
   onSubmit,
@@ -139,6 +167,39 @@ export const ClientForm: React.FC<ClientFormProps> = ({
           <option value="Sensible">Piel Sensible</option>
         </select>
         <select
+          value={skinSubtone}
+          onChange={(e) => setSkinSubtone(e.target.value as NonNullable<ConsultantClient['skinSubtone']>)}
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700"
+        >
+          <option value="">Subtono piel (por definir)</option>
+          <option value="Cálido (C)">Subtono Cálido (C)</option>
+          <option value="Neutro (N)">Subtono Neutro (N)</option>
+          <option value="Frío (F)">Subtono Frío (F)</option>
+        </select>
+        <select
+          value={hairType}
+          onChange={(e) => setHairType(e.target.value)}
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700"
+        >
+          <option value="">Tipo de cabello (opcional)</option>
+          <option value="Liso / Normal">Cabello Liso / Normal</option>
+          <option value="Ondulado / Rizos 2A-3B">Cabello Ondulado / Rizos</option>
+          <option value="Seco / Maltratado">Cabello Seco / Frizz</option>
+          <option value="Graso / Con caspa">Cabello Graso / Caspa</option>
+          <option value="Teñido / Con color">Cabello Teñido</option>
+        </select>
+        <select
+          value={ringSize}
+          onChange={(e) => setRingSize(e.target.value)}
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700"
+        >
+          <option value="">Talla sortija (opcional)</option>
+          <option value="Talla 6 (16.5 mm)">Sortija Talla 6 (16.5 mm)</option>
+          <option value="Talla 7 (17.3 mm)">Sortija Talla 7 (17.3 mm)</option>
+          <option value="Talla 8 (18.1 mm)">Sortija Talla 8 (18.1 mm)</option>
+          <option value="Talla 9 (18.9 mm)">Sortija Talla 9 (18.9 mm)</option>
+        </select>
+        <select
           value={favoriteCategory}
           onChange={(e) => setFavoriteCategory(e.target.value as ConsultantClient['favoriteCategory'])}
           className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700"
@@ -148,13 +209,44 @@ export const ClientForm: React.FC<ClientFormProps> = ({
           <option value="Protección Solar">Protección Solar</option>
           <option value="Maquillaje">Maquillaje</option>
           <option value="Joyería Fina">Joyería Fina</option>
+          <option value="Cuidado Personal">Cuidado Personal</option>
+          <option value="Mundo Hombre">Mundo Hombre</option>
+          <option value="Bebés & Niños">Bebés & Niños</option>
         </select>
+        <input
+          type="text"
+          placeholder="Alergias / sensibilidades médicas (importante)"
+          value={allergies}
+          onChange={(e) => setAllergies(e.target.value)}
+          className="p-2.5 text-xs rounded-xl border border-rose-200 bg-rose-50/40 sm:col-span-2"
+        />
+        <input
+          type="text"
+          placeholder="Tono base / maquillaje preferido"
+          value={makeupPreference}
+          onChange={(e) => setMakeupPreference(e.target.value)}
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50"
+        />
+        <input
+          type="text"
+          placeholder="Familia olfativa / aroma preferido"
+          value={fragrancePreference}
+          onChange={(e) => setFragrancePreference(e.target.value)}
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50"
+        />
+        <input
+          type="text"
+          placeholder="Talla sortija o estilo de joyería"
+          value={jewelryPreference}
+          onChange={(e) => setJewelryPreference(e.target.value)}
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50"
+        />
         <input
           type="text"
           placeholder="Notas o gustos de la clienta..."
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 sm:col-span-2"
+          className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 sm:col-span-2 lg:col-span-3"
         />
       </div>
 

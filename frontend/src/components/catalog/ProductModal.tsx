@@ -13,6 +13,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) 
 
   if (!product) return null;
 
+  const isOutOfStock =
+    product.active === false || (typeof product.stock === 'number' && product.stock <= 0);
+
   const wpDirectLink = `https://wa.me/573000000000?text=${encodeURIComponent(
     `Hola! Me interesa conocer más y pedir el producto: ${product.name} ($${product.price.toLocaleString('es-CO')} COP) de Yanbal Prestige.`
   )}`;
@@ -50,7 +53,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) 
                   ${product.price.toLocaleString('es-CO')} COP
                 </span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
-                  Disponible
+                  {isOutOfStock ? 'Agotado' : 'Disponible'}
                 </span>
               </div>
             </div>
@@ -86,14 +89,16 @@ export const ProductModal: React.FC<ProductModalProps> = ({ product, onClose }) 
             {/* Acciones */}
             <div className="pt-2 flex flex-col sm:flex-row gap-2">
               <button
+                disabled={isOutOfStock}
                 onClick={() => {
+                  if (isOutOfStock) return;
                   addToCart(product);
                   onClose();
                 }}
-                className="flex-1 py-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                className="flex-1 py-3 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>Añadir al Carrito</span>
+                <span>{isOutOfStock ? 'Agotado temporalmente' : 'Añadir al Carrito'}</span>
               </button>
               <a
                 href={wpDirectLink}

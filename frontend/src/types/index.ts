@@ -53,7 +53,22 @@ export interface ConsultantClient {
   postalCode?: string;
   city?: string;
   skinType: 'Normal' | 'Grasa' | 'Mixta' | 'Seca' | 'Sensible';
-  favoriteCategory: 'Tratamiento Facial' | 'Perfumería' | 'Protección Solar' | 'Maquillaje' | 'Joyería Fina';
+  skinSubtone?: 'Cálido (C)' | 'Neutro (N)' | 'Frío (F)' | '';
+  hairType?: string;
+  ringSize?: string;
+  allergies?: string;
+  makeupPreference?: string;
+  favoriteCategory:
+    | 'Tratamiento Facial'
+    | 'Perfumería'
+    | 'Protección Solar'
+    | 'Maquillaje'
+    | 'Joyería Fina'
+    | 'Cuidado Personal'
+    | 'Mundo Hombre'
+    | 'Bebés & Niños';
+  fragrancePreference?: string;
+  jewelryPreference?: string;
   notes: string;
   lastContactDate: string;
 }
@@ -63,6 +78,8 @@ export interface AnnouncementConfig {
   topBannerActive: boolean;
   campaignName: string;
   campaignDiscountText: string;
+  campaignEndDate?: string;
+  campaignCountdownActive?: boolean;
   whatsAppWelcomeMsg: string;
   updatedAt: string;
 }
@@ -123,6 +140,7 @@ export interface DigitalCatalogConfig {
   coverImage: string;
   specialEditionText: string;
   discountText: string;
+  catalogPdfUrl?: string;
 }
 
 export interface VideoTipItem {
@@ -169,11 +187,122 @@ export interface PasswordResetRequest {
   expiresAt: string;
 }
 
+export type ProductCategoryId =
+  | 'rostro'
+  | 'solar'
+  | 'perfumes'
+  | 'maquillaje'
+  | 'joyeria'
+  | 'cuidado'
+  | 'hombre'
+  | 'ninos';
+
+export type PromoType =
+  | 'ninguna'
+  | 'descuento'
+  | 'combo'
+  | 'dos_por_uno'
+  | 'con_obsequio'
+  | 'compra_especial';
+
+export interface ProductVariantOption {
+  label: string;
+  sku?: string;
+  subtone?: string;
+  finish?: string;
+  size?: string;
+}
+
+export interface ProductPurchaseCondition {
+  requiresSku?: string;
+  requiresCategory?: string;
+  requiresMinQty?: number;
+  conditionText?: string;
+  comboOptionalLabel?: string;
+  ageWarning?: string;
+  safetyWarning?: string;
+}
+
+export interface ProductCategorySpecs {
+  concentration?: string;
+  olfactoryFamily?: string;
+  olfactoryNotes?: string;
+  intensity?: string;
+  layeringComplements?: string;
+  platingMaterial?: string;
+  stones?: string;
+  dimensions?: string;
+  closureType?: string;
+  makeupZone?: string;
+  subtone?: string;
+  finish?: string;
+  durationHours?: string;
+  waterproof?: boolean;
+  spf?: string;
+  skinOrHairType?: string;
+  routineMoment?: string;
+  keyActives?: string;
+  spfSpectrum?: string;
+  freeOfTags?: string[];
+}
+
+export interface PromoAcknowledgment {
+  productCode: string;
+  productName: string;
+  conditionSummary: string;
+  choice: 'compra_individual_informada' | 'combo_completado';
+  actor: 'cliente' | 'vendedora';
+  acknowledgedAt: string;
+}
+
+export interface ProductRelationItem {
+  relatedId: string;
+  code: string;
+  name: string;
+  price: number;
+  image: string;
+  reason: string;
+}
+
+export interface CampaignItem {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+  autoDeactivateOnEnd: boolean;
+}
+
+export interface CoverageZoneItem {
+  id: string;
+  name: string;
+  city: string;
+  department: string;
+  isActive: boolean;
+  lastAssignedConsultantId?: string | null;
+  order: number;
+}
+
+export interface SystemNotificationItem {
+  id: string;
+  userId?: string | null;
+  targetRole?: string | null;
+  type: string;
+  title: string;
+  message: string;
+  referenceId?: string | null;
+  targetRoute?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
 export interface Product {
   id: string;
   code: string; // Código de artículo / SKU Yanbal
   name: string;
-  category: 'rostro' | 'perfumes' | 'maquillaje' | 'joyeria' | 'solar';
+  category: ProductCategoryId;
   categoryLabel: string;
   price: number;
   originalPrice?: number;
@@ -191,12 +320,32 @@ export interface Product {
   warrantyDesc?: string;
   commitmentTitle?: string;
   commitmentText?: string;
-  active: boolean; // Estado: true (En Catálogo) o false (Agotado/Pausado)
+  active: boolean; // Estado: true (En Catálogo) o false (Pausado/Vencido)
+  campaignId?: string | null;
+  campaignName?: string | null;
+  campaignEndDate?: string | null;
+  isPermanent?: boolean;
+  stock?: number | null;
+  minStockAlert?: number;
+  promoType?: PromoType;
+  giftName?: string | null;
+  giftSku?: string | null;
+  variants?: string[];
+  consultationQuestions?: string[];
+  relatedProducts?: ProductRelationItem[];
+  brandLine?: string | null;
+  netContentValue?: number | null;
+  netContentUnit?: string | null;
+  catalogPage?: number | null;
+  capitalizationPrice?: number | null;
+  purchaseCondition?: ProductPurchaseCondition | null;
+  variantSkus?: ProductVariantOption[];
+  categorySpecs?: ProductCategorySpecs | null;
 }
 
 export type PaymentStatus = 'pendiente' | 'abono' | 'pagado' | 'anulada';
 export type DeliveryStatus = 'preparacion' | 'camino' | 'entregado' | 'cancelado';
-export type OrderSource = 'web_catalogo' | 'venta_directa';
+export type OrderSource = 'web_catalogo' | 'tienda_web' | 'pedido_catalogo' | 'venta_directa';
 export type PaymentMethod =
   | 'efectivo'
   | 'transferencia'
@@ -244,12 +393,15 @@ export interface Order {
   clientPostalCode?: string;
   consultantId: string;
   consultantName: string;
+  consultantPhone?: string;
   items: OrderItem[];
   totalAmount: number;
   paymentStatus: PaymentStatus;
   deliveryStatus: DeliveryStatus;
   source: OrderSource;
   notes?: string;
+  coverageZone?: string;
+  promoAcknowledgments?: PromoAcknowledgment[];
   /** Historial de pagos y abonos aplicados al pedido. */
   payments?: PaymentRecord[];
   createdAt: string;
@@ -259,6 +411,7 @@ export interface Order {
 export interface CartItem {
   product: Product;
   quantity: number;
+  variantNote?: string;
 }
 
 export interface LineAccordionItem {
@@ -268,7 +421,7 @@ export interface LineAccordionItem {
   description: string;
   image: string;
   claims: string[];
-  categoryFilter: 'rostro' | 'perfumes' | 'maquillaje' | 'joyeria' | 'solar';
+  categoryFilter: ProductCategoryId;
   /** Producto fijado por la administradora; vacío = más vendido automático. */
   pinnedProductId?: string;
   autoRotate?: boolean;

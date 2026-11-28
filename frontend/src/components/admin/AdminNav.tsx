@@ -2,7 +2,9 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { BarChart3, Package, Megaphone, Users, UserCheck, LogOut, ShieldCheck, FileText, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationBell } from '../common/NotificationBell';
 import { useConfig } from '../../context/ConfigContext';
+import { BRAND_CONFIG } from '../../data/brandConfig';
 
 const LEADERSHIP = ['DIRECTORA', 'SUPER_ADMIN'];
 // La asistente ayuda con catálogo, CMS, anuncios, prospectos y ventas.
@@ -22,6 +24,7 @@ export const AdminNav: React.FC = () => {
     { to: '/admin/anuncios', label: 'Anuncios & Campaña', icon: Megaphone, roles: CONTENT_ROLES },
     { to: '/admin/usuarios', label: 'Equipo & Roles', icon: Users, roles: LEADERSHIP },
     { to: '/admin/prospectos', label: 'Prospectos Únete', icon: UserCheck, roles: CONTENT_ROLES },
+    { to: '/admin/mantenimiento', label: 'Mantenimiento', icon: ShieldCheck, roles: LEADERSHIP },
   ].filter((item) => !role || item.roles.includes(role));
 
   const roleLabel =
@@ -71,27 +74,39 @@ export const AdminNav: React.FC = () => {
                 </span>
               </div>
               <h1 className="font-editorial text-xl font-bold text-stone-900 sm:text-2xl">
-                Yanbal Prestige • Gerencia de Red
+                {BRAND_CONFIG.name} • Gerencia de Red
               </h1>
               <p className="text-xs text-stone-500">
                 {roleLabel}: <strong>{username || 'Yuli Cortés'}</strong> • Control del catálogo, avisos y equipo.
               </p>
             </div>
 
-            <button
-              onClick={logout}
-              className="flex cursor-pointer items-center gap-1.5 self-start rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-red-50 hover:text-red-600 sm:self-auto"
-            >
-              <LogOut className="h-4 w-4" />
-              <span>Cerrar Sesión</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {role === 'SUPER_ADMIN' && (
+                <NavLink
+                  to="/consultora"
+                  className="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                  title="Acceder al Portal de Consultoras y Líderes"
+                >
+                  <span>Portal Ventas</span>
+                </NavLink>
+              )}
+              <NotificationBell />
+              <button
+                onClick={logout}
+                className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-600 transition-colors hover:bg-red-50 hover:text-red-600"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Cerrar Sesión</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
       <div className="sticky top-20 z-30 border-b border-stone-200/80 bg-white/95 shadow-xs backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto py-2.5">
+          <nav className="no-scrollbar flex sm:flex-wrap items-center gap-1 overflow-x-auto py-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -100,7 +115,7 @@ export const AdminNav: React.FC = () => {
                   to={item.to}
                   end={item.end}
                   className={({ isActive }) =>
-                    `px-3 py-2 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                    `px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all ${
                       isActive
                         ? 'bg-brand-apricot text-white shadow-xs'
                         : 'text-stone-600 hover:text-stone-900 hover:bg-stone-50'

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Lock, Mail, KeyRound, ArrowRight, ShieldCheck, FlaskConical } from 'lucide-react';
+import { Mail, KeyRound, ArrowRight, ShieldCheck, FlaskConical } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isApiConfigured } from '../../services/api';
+import { BrandLogo } from '../../components/common/BrandLogo';
+import { BRAND_CONFIG } from '../../data/brandConfig';
 import type { UserRole } from '../../types';
 
 /**
@@ -99,14 +101,14 @@ export const AdminLoginView: React.FC = () => {
     <div className="flex min-h-[75vh] items-center justify-center bg-brand-cream px-4 py-20 animate-fadeIn">
       <div className="w-full max-w-md space-y-5 rounded-3xl border border-stone-200 bg-white p-8 shadow-2xl sm:p-10">
         <div className="space-y-2 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-apricot-soft text-brand-apricot">
-            <Lock className="h-6 w-6" />
+          <div className="flex justify-center pb-1">
+            <BrandLogo variant="light" size="lg" showTagline={false} />
           </div>
           <h2 className="font-editorial text-2xl font-bold text-stone-900">
-            Ingreso al sistema Yanbal Prestige
+            Ingreso al sistema {BRAND_CONFIG.name}
           </h2>
           <p className="text-xs text-stone-500">
-            Acceso por rol para Directoras y Consultoras de la red.
+            Acceso por rol para Administración y Equipo Comercial.
           </p>
         </div>
 

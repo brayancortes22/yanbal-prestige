@@ -1,5 +1,16 @@
-import type { TipItem, EventItem, HeroSlide, LeadProspect } from '../types';
-import type { ApiClient, ApiUser, ApiProduct, ApiOrder } from './apiMappers';
+import type { LeadProspect } from '../types';
+import type {
+  ApiClient,
+  ApiUser,
+  ApiProduct,
+  ApiOrder,
+  ApiHeroSlide,
+  ApiVideoTip,
+  ApiTip,
+  ApiEventItem,
+} from './apiMappers';
+import type { CampaignItem, CoverageZoneItem, SystemNotificationItem } from '../types';
+import { dispatchMaintenanceSignal, trackActivity } from '../utils/telemetryTracker';
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -34,8 +45,31 @@ async function fetchJson<T>(endpoint: string, options?: RequestInit): Promise<T 
       },
     });
 
+    if (res.status === 503) {
+      const maint = (await res.clone().json().catch(() => null)) as {
+        maintenance?: boolean;
+        message?: string;
+        estimatedReturnAt?: string | null;
+      } | null;
+      if (maint?.maintenance) {
+        dispatchMaintenanceSignal({
+          active: true,
+          message: maint.message,
+          estimatedReturnAt: maint.estimatedReturnAt,
+        });
+      }
+    }
+
     if (!res.ok) {
       console.warn(`[API] ${endpoint} responded with status ${res.status}`);
+      if (!endpoint.startsWith('/api/Telemetry')) {
+        trackActivity({
+          category: 'api_error',
+          severity: res.status >= 500 ? 'critical' : 'warning',
+          action: `API_GET_${res.status}`,
+          detail: `${endpoint} -> HTTP ${res.status}`,
+        });
+      }
       return null;
     }
 
@@ -48,8 +82,17 @@ async function fetchJson<T>(endpoint: string, options?: RequestInit): Promise<T 
 
 const readErrorMessage = async (res: Response): Promise<string> => {
   try {
-    const body = (await res.json()) as { message?: string };
-    return body.message || `Error HTTP ${res.status}`;
+    const body = (await res.json()) as {
+      message?: string;
+      title?: string;
+      errors?: Record<string, string[]>;
+    };
+    if (body.message) return body.message;
+    if (body.errors && typeof body.errors === 'object') {
+      const firstList = Object.values(body.errors).find((arr) => Array.isArray(arr) && arr.length > 0);
+      if (firstList?.[0]) return firstList[0];
+    }
+    return body.title || `Error HTTP ${res.status}`;
   } catch {
     return `Error HTTP ${res.status}`;
   }
@@ -70,7 +113,50 @@ async function requestJson<T>(endpoint: string, options: RequestInit = {}): Prom
       ...((options.headers as Record<string, string>) || {}),
     },
   });
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+  if (res.status === 503) {
+    const maint = (await res.clone().json().catch(() => null)) as {
+      maintenance?: boolean;
+      message?: string;
+      estimatedReturnAt?: string | null;
+    } | null;
+    if (maint?.maintenance) {
+      dispatchMaintenanceSignal({
+        active: true,
+        message: maint.message,
+        estimatedReturnAt: maint.estimatedReturnAt,
+      });
+    }
+  }
+  if (!res.ok) {
+    const errMessage = await readErrorMessage(res);
+    if (!endpoint.startsWith('/api/Telemetry')) {
+      trackActivity({
+        category: 'api_error',
+        severity: res.status >= 500 ? 'critical' : 'error',
+        action: `API_${options.method || 'GET'}_${res.status}`,
+        detail: `${endpoint}: ${errMessage}`,
+      });
+    }
+    throw new Error(errMessage);
+  }
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET' && !endpoint.startsWith('/api/Telemetry')) {
+    const isOrder = endpoint.startsWith('/api/Orders');
+    const isPublish =
+      endpoint.startsWith('/api/Catalog') ||
+      endpoint.startsWith('/api/Cms') ||
+      endpoint.startsWith('/api/Campaigns') ||
+      endpoint.startsWith('/api/tips') ||
+      endpoint.startsWith('/api/Zones');
+    if (isOrder || isPublish) {
+      trackActivity({
+        category: isOrder ? 'invoice' : 'publish',
+        severity: 'info',
+        action: `${method}_${endpoint.split('/').slice(2, 4).join('_').toUpperCase()}`,
+        detail: endpoint,
+      });
+    }
+  }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -131,21 +217,220 @@ export const api = {
     }
   },
 
-  getProducts: async (): Promise<ApiProduct[] | null> => {
-    return fetchJson<ApiProduct[]>('/api/Catalog/products');
+  getProducts: async (onlyActive = true): Promise<ApiProduct[] | null> => {
+    return fetchJson<ApiProduct[]>(`/api/Catalog/products?onlyActive=${onlyActive}`);
   },
 
-  getTips: async (): Promise<TipItem[] | null> => {
-    return fetchJson<TipItem[]>('/api/tips');
+  getStaffProducts: async (onlyActive = false): Promise<ApiProduct[] | null> => {
+    return fetchJson<ApiProduct[]>(`/api/Catalog/products/staff?onlyActive=${onlyActive}`);
   },
 
-  getEvents: async (): Promise<EventItem[] | null> => {
-    return fetchJson<EventItem[]>('/api/Cms/events');
+  getCampaigns: async (onlyActive = false): Promise<CampaignItem[] | null> => {
+    return fetchJson<CampaignItem[]>(`/api/Campaigns?onlyActive=${onlyActive}`);
   },
 
-  getHeroSlides: async (): Promise<HeroSlide[] | null> => {
-    return fetchJson<HeroSlide[]>('/api/Cms/slides');
+  saveCampaign: async (payload: Partial<CampaignItem>): Promise<CampaignItem> =>
+    requestJson<CampaignItem>('/api/Campaigns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  expireDueCampaigns: async (): Promise<{ expiredCampaigns: number; deactivatedProducts: number }> =>
+    requestJson<{ expiredCampaigns: number; deactivatedProducts: number }>('/api/Campaigns/expire-due', {
+      method: 'POST',
+    }),
+
+  getPdfAiStatus: async (): Promise<{
+    enabled: boolean;
+    provider: string;
+    model: string;
+    message: string;
+  } | null> => fetchJson('/api/Catalog/pdf-ai-status'),
+
+  extractPdfPageWithAi: async (payload: {
+    pageNumber: number;
+    pageText: string;
+    imageDataUrl?: string;
+    campaignCode?: string;
+  }): Promise<{
+    usedAi: boolean;
+    fromCache: boolean;
+    pageKind: string;
+    providerModel: string;
+    warning?: string | null;
+    products: Array<{
+      code: string;
+      name: string;
+      category: string;
+      brandLine?: string | null;
+      price: number;
+      originalPrice?: number | null;
+      netContentValue?: number | null;
+      netContentUnit?: string | null;
+      promoType: string;
+      badge?: string | null;
+      giftName?: string | null;
+      description?: string | null;
+      verifiedInText: boolean;
+      warning?: string | null;
+    }>;
+  }> =>
+    requestJson('/api/Catalog/pdf-ai-extract', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getZones: async (onlyActive = true): Promise<CoverageZoneItem[] | null> => {
+    return fetchJson<CoverageZoneItem[]>(`/api/Zones?onlyActive=${onlyActive}`);
   },
+
+  saveZone: async (payload: Partial<CoverageZoneItem>): Promise<CoverageZoneItem> =>
+    requestJson<CoverageZoneItem>('/api/Zones', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getNotifications: async (): Promise<{ unread: number; items: SystemNotificationItem[] }> =>
+    requestJson<{ unread: number; items: SystemNotificationItem[] }>('/api/Notifications'),
+
+  markNotificationRead: async (id: string): Promise<{ success: boolean }> =>
+    requestJson<{ success: boolean }>(`/api/Notifications/${id}/read`, { method: 'PATCH' }),
+
+  markAllNotificationsRead: async (): Promise<{ updated: number }> =>
+    requestJson<{ updated: number }>('/api/Notifications/read-all', { method: 'PATCH' }),
+
+  getAuditLogs: async (
+    page = 1,
+    pageSize = 50,
+    q = ''
+  ): Promise<{ total: number; data: unknown[] }> => {
+    const qs = q.trim() ? `&q=${encodeURIComponent(q.trim())}` : '';
+    return requestJson<{ total: number; data: unknown[] }>(`/api/Audit?page=${page}&pageSize=${pageSize}${qs}`);
+  },
+
+  getMaintenanceStatus: async (): Promise<{
+    active: boolean;
+    message: string;
+    estimatedReturnAt?: string | null;
+    updatedByName?: string | null;
+    updatedByEmail?: string | null;
+    updatedAt?: string;
+  } | null> => fetchJson('/api/Maintenance/status'),
+
+  toggleMaintenance: async (payload: {
+    active: boolean;
+    message: string;
+    estimatedReturnAt?: string | null;
+  }): Promise<{
+    active: boolean;
+    message: string;
+    estimatedReturnAt?: string | null;
+    updatedByName?: string | null;
+    updatedByEmail?: string | null;
+    updatedAt?: string;
+  }> =>
+    requestJson('/api/Maintenance/toggle', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  getTelemetryLogs: async (params?: {
+    page?: number;
+    pageSize?: number;
+    category?: string;
+    severity?: string;
+    q?: string;
+  }): Promise<{
+    total: number;
+    summary: {
+      total24h: number;
+      errors24h: number;
+      uniqueSessions24h: number;
+      downloads24h: number;
+      invoices24h: number;
+      publications24h: number;
+    };
+    data: unknown[];
+  }> => {
+    const qs = new URLSearchParams({
+      page: String(params?.page ?? 1),
+      pageSize: String(params?.pageSize ?? 60),
+    });
+    if (params?.category) qs.set('category', params.category);
+    if (params?.severity) qs.set('severity', params.severity);
+    if (params?.q?.trim()) qs.set('q', params.q.trim());
+    return requestJson(`/api/Telemetry/logs?${qs.toString()}`);
+  },
+
+  purgeTelemetryLogs: async (daysOlderThan = 30): Promise<{ deleted: number; daysOlderThan: number }> =>
+    requestJson(`/api/Telemetry/purge?daysOlderThan=${daysOlderThan}`, { method: 'DELETE' }),
+
+  getMaintenanceSummary: async (): Promise<{
+    status: string;
+    environment: string;
+    serverTimeUtc: string;
+    colombiaTime: string;
+    databaseConnected: boolean;
+    metrics: Record<string, number>;
+    backups: Array<{ name: string; sizeKb: number; updatedAt: string }>;
+  }> => requestJson('/api/Maintenance/health-summary'),
+
+  runCampaignCheck: async (): Promise<{ expiredCampaigns: number; deactivatedProducts: number }> =>
+    requestJson('/api/Maintenance/run-campaign-check', { method: 'POST' }),
+
+  getTips: async (): Promise<ApiTip[] | null> => {
+    return fetchJson<ApiTip[]>('/api/tips');
+  },
+
+  getAllTips: async (): Promise<ApiTip[]> => requestJson<ApiTip[]>('/api/tips/admin'),
+
+  saveTip: async (payload: ApiTip): Promise<ApiTip> =>
+    requestJson<ApiTip>('/api/tips', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTip: async (id: string): Promise<{ success: boolean }> =>
+    requestJson<{ success: boolean }>(`/api/tips/${id}`, { method: 'DELETE' }),
+
+  getEvents: async (): Promise<ApiEventItem[] | null> => {
+    return fetchJson<ApiEventItem[]>('/api/Cms/events');
+  },
+
+  saveEvent: async (payload: ApiEventItem): Promise<ApiEventItem> =>
+    requestJson<ApiEventItem>('/api/Cms/events', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteEvent: async (id: string): Promise<{ success: boolean }> =>
+    requestJson<{ success: boolean }>(`/api/Cms/events/${id}`, { method: 'DELETE' }),
+
+  getHeroSlides: async (): Promise<ApiHeroSlide[] | null> => {
+    return fetchJson<ApiHeroSlide[]>('/api/Cms/slides');
+  },
+
+  saveHeroSlide: async (payload: ApiHeroSlide): Promise<ApiHeroSlide> =>
+    requestJson<ApiHeroSlide>('/api/Cms/slides', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteHeroSlide: async (id: string): Promise<{ success: boolean }> =>
+    requestJson<{ success: boolean }>(`/api/Cms/slides/${id}`, { method: 'DELETE' }),
+
+  getVideoTips: async (): Promise<ApiVideoTip[] | null> => {
+    return fetchJson<ApiVideoTip[]>('/api/Cms/videos');
+  },
+
+  saveVideoTip: async (payload: ApiVideoTip): Promise<ApiVideoTip> =>
+    requestJson<ApiVideoTip>('/api/Cms/videos', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteVideoTip: async (id: string): Promise<{ success: boolean }> =>
+    requestJson<{ success: boolean }>(`/api/Cms/videos/${id}`, { method: 'DELETE' }),
 
   createLead: async (
     lead: LeadProspect
@@ -266,6 +551,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  saveProductBatch: async (
+    products: unknown[]
+  ): Promise<{ success: boolean; count: number; products: ApiProduct[] }> =>
+    requestJson<{ success: boolean; count: number; products: ApiProduct[] }>(
+      '/api/Catalog/products/batch',
+      {
+        method: 'POST',
+        body: JSON.stringify(products),
+      }
+    ),
 
   toggleProduct: async (id: string): Promise<{ success: boolean }> =>
     requestJson<{ success: boolean }>(`/api/Catalog/products/${id}/toggle`, {

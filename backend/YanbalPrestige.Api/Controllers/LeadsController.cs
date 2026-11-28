@@ -25,7 +25,7 @@ public class LeadsController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant}")]
+    [Authorize(Roles = AuthRoles.Admins)]
     public async Task<IActionResult> GetLeads()
     {
         var leads = await _context.Leads.AsNoTracking()
@@ -83,6 +83,9 @@ public class LeadsController : ControllerBase
 
         if (lead.FullName.Length < 3 || lead.City.Length < 2)
             return BadRequest(new { message = "Nombre y ciudad no son válidos." });
+
+        if (!System.Text.RegularExpressions.Regex.IsMatch(lead.Phone, @"^[0-9+\s()-]{7,30}$"))
+            return BadRequest(new { message = "Ingresa un número de WhatsApp válido (mínimo 7 dígitos)." });
 
         if (lead.RoleInterest is not ("consultora" or "directora" or "cliente"))
             return BadRequest(new { message = "Oportunidad de interés no válida." });

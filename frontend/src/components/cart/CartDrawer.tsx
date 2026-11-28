@@ -1,20 +1,40 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, Trash2, ShoppingBag, Plus, Minus, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useConfig } from '../../context/ConfigContext';
+import { evaluatePromoConditions } from '../../utils/promoConditions';
+import { PromoConditionBanner } from './PromoConditionBanner';
 import { OrderCheckoutModal } from './OrderCheckoutModal';
 
 export const CartDrawer: React.FC = () => {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const { products } = useConfig();
   const {
     cart,
     isOpen,
     closeCart,
+    addToCart,
     removeFromCart,
     updateQuantity,
+    updateVariantNote,
     clearCart,
     totalPrice,
     totalItems,
   } = useCart();
+
+  const promoWarnings = useMemo(
+    () =>
+      evaluatePromoConditions(
+        cart.map((c) => ({
+          productId: c.product.id,
+          code: c.product.code,
+          name: c.product.name,
+          quantity: c.quantity,
+        })),
+        products
+      ),
+    [cart, products]
+  );
 
   if (!isOpen) return null;
 
@@ -56,11 +76,11 @@ export const CartDrawer: React.FC = () => {
                   Tu carrito está vacío
                 </h4>
                 <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                  Explora el catálogo y añade tus productos favoritos para armar tu rutina con asesoría personalizada.
+                  Agrega tus productos favoritos desde nuestro catálogo para armar tu pedido.
                 </p>
               </div>
             ) : (
-              cart.map(({ product, quantity }) => (
+              cart.map(({ product, quantity, variantNote }) => (
                 <div
                   key={product.id}
                   className="flex gap-4 p-3 rounded-2xl border border-stone-100 hover:border-orange-200 bg-stone-50/50 transition-all"
@@ -87,6 +107,14 @@ export const CartDrawer: React.FC = () => {
                       <span className="text-xs font-semibold text-orange-600 block mt-0.5">
                         ${product.price.toLocaleString('es-CO')} COP
                       </span>
+                      <input
+                        type="text"
+                        value={variantNote || ''}
+                        onChange={(e) => updateVariantNote(product.id, e.target.value)}
+                        placeholder="Tono, talla o nota (opcional)"
+                        maxLength={80}
+                        className="mt-1.5 w-full rounded-lg border border-stone-200/80 bg-white px-2 py-1 text-[11px] text-stone-700 placeholder:text-stone-400 focus:border-orange-400 focus:outline-none"
+                      />
                     </div>
 
                     {/* Controles de Cantidad */}
@@ -122,6 +150,11 @@ export const CartDrawer: React.FC = () => {
           {/* Footer del Carrito & Checkout a WhatsApp */}
           {cart.length > 0 && (
             <div className="p-6 bg-stone-50 border-t border-stone-200 space-y-4">
+              <PromoConditionBanner
+                warnings={promoWarnings}
+                actor="cliente"
+                onAddMissingProduct={(prod) => addToCart(prod)}
+              />
               <div className="flex items-center justify-between text-sm">
                 <span className="text-stone-600">Subtotal</span>
                 <span className="font-editorial text-xl font-bold text-stone-900">
@@ -139,7 +172,7 @@ export const CartDrawer: React.FC = () => {
                   onClick={() => setIsCheckoutOpen(true)}
                   className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
                 >
-                  <span>Confirmar Pedido & Factura WhatsApp</span>
+                  <span>Confirmar Pedido & WhatsApp</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -158,7 +191,10 @@ export const CartDrawer: React.FC = () => {
 
       <OrderCheckoutModal
         isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
+        onClose={() => {
+          setIsCheckoutOpen(false);
+          if (cart.length === 0) closeCart();
+        }}
         cart={cart}
         totalPrice={totalPrice}
         onOrderSuccess={() => {

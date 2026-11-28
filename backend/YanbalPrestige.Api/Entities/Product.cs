@@ -91,11 +91,96 @@ public class Product
 
     [Column("commitment_title")]
     [MaxLength(100)]
-    public string CommitmentTitle { get; set; } = "Compromiso Yanbal Prestige";
+    public string CommitmentTitle { get; set; } = "Compromiso Zorvela";
 
     [Column("commitment_text")]
     public string CommitmentText { get; set; } = "Fórmulas no testeadas en animales (Cruelty-Free), hipoalergénicas y enriquecidas con extractos botánicos de la biodiversidad andina.";
 
     [Column("activo")]
     public bool IsActive { get; set; } = true;
+
+    // ── Temporada / Campaña, Inventario y Promociones de Cartilla ──────────
+
+    [Column("campana_id")]
+    [MaxLength(50)]
+    public string? CampaignId { get; set; }
+
+    [ForeignKey(nameof(CampaignId))]
+    public Campaign? CampaignRef { get; set; }
+
+    [NotMapped]
+    public string? CampaignName => CampaignRef?.Name;
+
+    [NotMapped]
+    public DateTime? CampaignEndDate => CampaignRef?.EndDate;
+
+    [Column("es_permanente")]
+    public bool IsPermanent { get; set; } = true;
+
+    [Column("stock")]
+    public int? Stock { get; set; }
+
+    [Column("stock_minimo")]
+    public int MinStockAlert { get; set; } = 3;
+
+    /// <summary>ninguna | descuento | combo | dos_por_uno | con_obsequio</summary>
+    [Column("tipo_promocion")]
+    [MaxLength(30)]
+    public string PromoType { get; set; } = "ninguna";
+
+    [Column("regalo_nombre")]
+    [MaxLength(200)]
+    public string? GiftName { get; set; }
+
+    [Column("regalo_sku")]
+    [MaxLength(50)]
+    public string? GiftSku { get; set; }
+
+    [Column("variantes_json")]
+    public string VariantsJson { get; set; } = "[]";
+
+    [Column("preguntas_asesoria_json")]
+    public string ConsultationQuestionsJson { get; set; } = "[]";
+
+    // ── Metadatos Oficiales de Cartilla (COL C12 + Entrenos privado) ────────
+
+    [Column("linea_marca")]
+    [MaxLength(100)]
+    public string? BrandLine { get; set; }
+
+    [Column("contenido_neto", TypeName = "decimal(10,2)")]
+    public decimal? NetContentValue { get; set; }
+
+    [Column("unidad_medida")]
+    [MaxLength(20)]
+    public string? NetContentUnit { get; set; }
+
+    [Column("pagina_cartilla")]
+    public int? CatalogPage { get; set; }
+
+    /// <summary>Uso interno exclusivo del equipo de ventas (nunca público).</summary>
+    [Column("precio_capitalizacion", TypeName = "decimal(12,2)")]
+    public decimal? CapitalizationPrice { get; set; }
+
+    [Column("condicion_compra_json")]
+    public string PurchaseConditionJson { get; set; } = "{}";
+
+    [Column("variantes_sku_json")]
+    public string VariantSkusJson { get; set; } = "[]";
+
+    [Column("ficha_categoria_json")]
+    public string CategorySpecsJson { get; set; } = "{}";
+
+    [NotMapped]
+    public List<ProductRelationItem> RelatedProducts { get; set; } = new();
+}
+
+public class ProductRelationItem
+{
+    public string RelatedId { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+    public string Image { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
 }

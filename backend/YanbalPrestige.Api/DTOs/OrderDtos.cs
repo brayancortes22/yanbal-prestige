@@ -26,7 +26,10 @@ public record OrderDto(
     List<OrderItemDto> Items,
     List<PaymentDto> Payments,
     string? IdempotencyKey = null,
-    bool AcceptedHabeasData = true
+    bool AcceptedHabeasData = true,
+    string? CoverageZone = null,
+    string? PromoAcknowledgmentsJson = null,
+    string? ConsultantPhone = null
 );
 
 public record PaymentDto(
@@ -62,12 +65,14 @@ public record CreateOrderDto(
     [Required, MaxLength(150)] string ConsultantName,
     [MaxLength(100)] string? IdempotencyKey,
     [MaxLength(30)] string? Source,
-    [MaxLength(1000)] string? Notes,
+    [MaxLength(3000)] string? Notes,
     [Required, MinLength(1, ErrorMessage = "La orden debe contener al menos un producto."), MaxLength(50)]
     List<CreateOrderItemDto> Items,
     bool AcceptedHabeasData = false,
     string? TrapField = null,
-    List<CreatePaymentDto>? Payments = null
+    List<CreatePaymentDto>? Payments = null,
+    [MaxLength(100)] string? CoverageZone = null,
+    [MaxLength(4000)] string? PromoAcknowledgmentsJson = null
 );
 
 public record CreatePaymentDto(

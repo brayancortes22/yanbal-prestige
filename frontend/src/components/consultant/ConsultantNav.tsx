@@ -2,9 +2,14 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Sparkles, Users, ShoppingBag, LogOut, ShieldCheck, Share2, Receipt } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+import { BRAND_CONFIG } from '../../data/brandConfig';
+import { CampaignCountdown } from '../common/CampaignCountdown';
+import { NotificationBell } from '../common/NotificationBell';
 
 export const ConsultantNav: React.FC = () => {
-  const { logout, username } = useAuth();
+  const { logout, username, role } = useAuth();
+  const { announcements } = useConfig();
 
   const navItems = [
     { to: '/consultora', label: 'Mi Resumen & Metas', icon: Sparkles, end: true },
@@ -14,7 +19,7 @@ export const ConsultantNav: React.FC = () => {
   ];
 
   const shareUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Hola, te comparto mi catálogo oficial Yanbal Prestige: ${window.location.origin}/catalogo`
+    `Hola, te comparto nuestra tienda y catálogo ${BRAND_CONFIG.name}: ${window.location.origin}/catalogo`
   )}`;
 
   return (
@@ -23,14 +28,23 @@ export const ConsultantNav: React.FC = () => {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-3 border-b border-stone-100 py-4 sm:flex-row sm:items-center">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-brand-apricot">
-                  Portal de Consultora Independiente
+                  Portal Comercial {BRAND_CONFIG.name}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                   <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                  <span>Activa Campaña 05</span>
+                  <span>{announcements.campaignName || 'Campaña C12'}</span>
                 </span>
+                {(announcements.campaignCountdownActive ?? true) && (
+                  <div className="rounded-full bg-stone-900">
+                    <CampaignCountdown
+                      endDateIso={announcements.campaignEndDate}
+                      campaignName={announcements.campaignName}
+                      variant="compact"
+                    />
+                  </div>
+                )}
               </div>
               <h1 className="font-editorial text-xl font-bold text-stone-900 sm:text-2xl">
                 Espacio de Ventas • {username || 'Carolina Mejía'}
@@ -40,7 +54,25 @@ export const ConsultantNav: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {(role === 'SUPER_ADMIN' || role === 'DIRECTORA') && (
+                <NavLink
+                  to="/admin"
+                  className="flex items-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  <span>Panel Admin</span>
+                </NavLink>
+              )}
+              {role === 'SUPER_ADMIN' && (
+                <NavLink
+                  to="/admin/mantenimiento"
+                  className="flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Mantenimiento</span>
+                </NavLink>
+              )}
+              <NotificationBell />
               <a
                 href={shareUrl}
                 target="_blank"

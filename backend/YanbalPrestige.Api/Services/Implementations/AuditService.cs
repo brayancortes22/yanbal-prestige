@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using YanbalPrestige.Api.Common.Enums;
 using YanbalPrestige.Api.Data;
 using YanbalPrestige.Api.Entities;
 using YanbalPrestige.Api.Services.Interfaces;
@@ -42,7 +43,7 @@ public class AuditService : IAuditService
         }
     }
 
-    public async Task<(int total, List<AuditEvent> data)> GetLogsAsync(int page = 1, int pageSize = 50, string? entity = null, string? action = null, string? query = null)
+    public async Task<(int total, List<AuditLogDto> data)> GetLogsAsync(int page = 1, int pageSize = 50, string? entity = null, string? action = null, string? query = null)
     {
         var q = _db.AuditEvents.AsNoTracking().AsQueryable();
 
@@ -53,16 +54,65 @@ public class AuditService : IAuditService
             q = q.Where(a => a.Action == action.ToUpperInvariant());
 
         if (!string.IsNullOrWhiteSpace(query))
-            q = q.Where(a => (a.ActorId != null && a.ActorId.Contains(query)) ||
-                             (a.EntityId != null && a.EntityId.Contains(query)) ||
-                             (a.DetailsJson != null && a.DetailsJson.Contains(query)));
+        {
+            var term = query.Trim();
+            var matchedUserIds = await _db.Users.AsNoTracking()
+                .Where(u => u.FullName.Contains(term) || u.Email.Contains(term))
+                .Select(u => u.Id)
+                .Take(50)
+                .ToListAsync();
+
+            q = q.Where(a =>
+                (a.ActorId != null && (a.ActorId.Contains(term) || matchedUserIds.Contains(a.ActorId))) ||
+                a.Action.Contains(term) ||
+                a.Entity.Contains(term) ||
+                (a.EntityId != null && a.EntityId.Contains(term)) ||
+                (a.DetailsJson != null && a.DetailsJson.Contains(term)));
+        }
 
         var total = await q.CountAsync();
-        var data = await q.OrderByDescending(a => a.CreatedAt)
+        var events = await q.OrderByDescending(a => a.CreatedAt)
             .Skip((Math.Max(1, page) - 1) * Math.Clamp(pageSize, 1, 100))
             .Take(Math.Clamp(pageSize, 1, 100))
             .ToListAsync();
 
+        var actorIds = events
+            .Select(e => e.ActorId)
+            .Where(id => !string.IsNullOrWhiteSpace(id) && id != "sistema" && id != "visitante")
+            .Distinct()
+            .Cast<string>()
+            .ToList();
+
+        var usersById = actorIds.Count == 0
+            ? new Dictionary<string, (string FullName, string Email, UserRole Role)>()
+            : (await _db.Users.AsNoTracking()
+                .Where(u => actorIds.Contains(u.Id))
+                .Select(u => new { u.Id, u.FullName, u.Email, u.Role })
+                .ToListAsync())
+              .ToDictionary(u => u.Id, u => (u.FullName, u.Email, u.Role));
+
+        var data = events.Select(e => ResolveActor(e, usersById)).ToList();
         return (total, data);
+    }
+
+    private static AuditLogDto ResolveActor(AuditEvent e, Dictionary<string, (string FullName, string Email, UserRole Role)> usersById)
+    {
+        if (!string.IsNullOrWhiteSpace(e.ActorId) && usersById.TryGetValue(e.ActorId, out var u))
+        {
+            return new AuditLogDto(
+                e.Id, e.ActorId, u.FullName, u.Email, u.Role.ToDisplayLabel(),
+                e.Action, e.Entity, e.EntityId, e.Ip, e.DetailsJson, e.CreatedAt
+            );
+        }
+
+        var isSystem = string.IsNullOrWhiteSpace(e.ActorId) || e.ActorId == "sistema";
+        return new AuditLogDto(
+            e.Id,
+            e.ActorId,
+            isSystem ? "Sistema Automático" : (e.ActorId == "visitante" ? "Visitante Web" : $"Usuario ({e.ActorId})"),
+            null,
+            isSystem ? "Sistema" : "Público",
+            e.Action, e.Entity, e.EntityId, e.Ip, e.DetailsJson, e.CreatedAt
+        );
     }
 }
