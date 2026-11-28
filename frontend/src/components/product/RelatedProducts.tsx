@@ -11,9 +11,15 @@ export const RelatedProducts: React.FC<Props> = ({ currentProduct }) => {
   const navigate = useNavigate();
   const { products } = useConfig();
 
-  const related = products
-    .filter((p) => p.id !== currentProduct.id && (p.category === currentProduct.category || p.isTop))
-    .slice(0, 4);
+  const explicitIds = new Set((currentProduct.relatedProducts || []).map((r) => r.relatedId));
+  const explicitReasonMap = new Map(
+    (currentProduct.relatedProducts || []).map((r) => [r.relatedId, r.reason])
+  );
+  const explicitProducts = products.filter((p) => p.active && explicitIds.has(p.id));
+  const fallbackProducts = products.filter(
+    (p) => p.active && p.id !== currentProduct.id && !explicitIds.has(p.id) && (p.category === currentProduct.category || p.isTop)
+  );
+  const related = [...explicitProducts, ...fallbackProducts].slice(0, 4);
 
   if (related.length === 0) return null;
 
@@ -22,10 +28,10 @@ export const RelatedProducts: React.FC<Props> = ({ currentProduct }) => {
       <div className="flex items-center justify-between">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-widest text-orange-600 block">
-            Rutina Complementaria
+            {explicitProducts.length > 0 ? 'Combo & Sinergia Recomendada' : 'Rutina Complementaria'}
           </span>
           <h3 className="font-editorial text-2xl font-bold text-stone-900">
-            Completa tu Tratamiento
+            {explicitProducts.length > 0 ? 'Combínalo para Mejores Resultados' : 'Completa tu Tratamiento'}
           </h3>
         </div>
       </div>
@@ -55,6 +61,11 @@ export const RelatedProducts: React.FC<Props> = ({ currentProduct }) => {
               <h4 className="font-editorial text-xs font-bold text-stone-900 line-clamp-1 group-hover:text-orange-600 transition-colors">
                 {prod.name}
               </h4>
+              {explicitReasonMap.get(prod.id) && (
+                <p className="text-[10px] text-stone-500 line-clamp-2 mt-0.5 leading-snug">
+                  {explicitReasonMap.get(prod.id)}
+                </p>
+              )}
               <span className="text-xs font-bold text-stone-900 mt-1 block">
                 ${prod.price.toLocaleString('es-CO')}
               </span>

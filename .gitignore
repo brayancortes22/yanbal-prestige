@@ -22,7 +22,14 @@ Thumbs.db
 
 .vercel
 
-# QA visual captures
+# QA visual captures & temporary artifacts
 cap_*.png
 cap_*.jpeg
+.qa/
+
+# Respaldos SQL locales, cargas de usuario en runtime y cartillas confidenciales
+docs/backups/
+docs/cartillas de productos/
+backend/YanbalPrestige.Api/wwwroot/uploads/
+
 

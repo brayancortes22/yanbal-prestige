@@ -1,15 +1,31 @@
 import React, { useState } from 'react';
 import { Check, X, AlertTriangle } from 'lucide-react';
-import type { MediaItem, Product } from '../../../types';
+import type {
+  MediaItem,
+  Product,
+  ProductCategorySpecs,
+  ProductPurchaseCondition,
+  ProductRelationItem,
+  ProductVariantOption,
+  PromoType,
+} from '../../../types';
+import { useConfig } from '../../../context/ConfigContext';
 import { MediaUploader } from '../../media/MediaUploader';
+import { ProductCommercialFields } from './ProductCommercialFields';
+import { ProductCategorySpecsForm } from './ProductCategorySpecs';
 import { ProductPdpFields } from './ProductPdpFields';
+import { ProductPromoFields } from './ProductPromoFields';
+import { validateProductFields } from '../../../utils/formValidators';
 
 const CATEGORY_LABELS: Record<Product['category'], string> = {
   rostro: 'Tratamiento Facial',
   solar: 'Protección Solar',
   perfumes: 'Perfumería Fina',
-  maquillaje: 'Maquillaje Funcional',
+  maquillaje: 'Maquillaje',
   joyeria: 'Joyería Fina',
+  cuidado: 'Cuidado Personal',
+  hombre: 'Mundo Hombre',
+  ninos: 'Bebés & Niños',
 };
 
 const FALLBACK_IMAGE =
@@ -23,6 +39,7 @@ interface Props {
 }
 
 export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onCancel }) => {
+  const { campaigns, products: allProducts } = useConfig();
   const [code, setCode] = useState(product?.code ?? defaultCode);
   const [name, setName] = useState(product?.name ?? '');
   const [category, setCategory] = useState<Product['category']>(product?.category ?? 'rostro');
@@ -51,16 +68,79 @@ export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onC
   const [consultantTip, setConsultantTip] = useState(product?.consultantTip ?? 'Aplica antes de tu crema hidratante y nunca olvides tu protector solar de día.');
   const [commitmentText, setCommitmentText] = useState(product?.commitmentText ?? 'Fórmulas no testeadas en animales (Cruelty-Free), hipoalergénicas y enriquecidas con extractos botánicos de la biodiversidad andina.');
 
+  // Campos de Temporada, Inventario, Promociones y Asesoría C12
+  const [isPermanent, setIsPermanent] = useState<boolean>(product?.isPermanent ?? true);
+  const [campaignId, setCampaignId] = useState<string>(product?.campaignId ?? '');
+  const [stockValue, setStockValue] = useState<string>(
+    product?.stock !== null && product?.stock !== undefined ? String(product.stock) : ''
+  );
+  const [minStockAlert, setMinStockAlert] = useState<number>(product?.minStockAlert ?? 3);
+  const [promoType, setPromoType] = useState<PromoType>(product?.promoType ?? 'ninguna');
+  const [giftName, setGiftName] = useState<string>(product?.giftName ?? '');
+  const [giftSku, setGiftSku] = useState<string>(product?.giftSku ?? '');
+  const [variantsText, setVariantsText] = useState<string>((product?.variants ?? []).join('\n'));
+  const [questionsText, setQuestionsText] = useState<string>(
+    (product?.consultationQuestions ?? []).join('\n')
+  );
+  const [relatedProducts, setRelatedProducts] = useState<ProductRelationItem[]>(
+    product?.relatedProducts ?? []
+  );
+  const [brandLine, setBrandLine] = useState(product?.brandLine ?? '');
+  const [netContentValue, setNetContentValue] = useState(
+    product?.netContentValue != null ? String(product.netContentValue) : ''
+  );
+  const [netContentUnit, setNetContentUnit] = useState(product?.netContentUnit ?? '');
+  const [catalogPage, setCatalogPage] = useState(
+    product?.catalogPage != null ? String(product.catalogPage) : ''
+  );
+  const [capitalizationPrice, setCapitalizationPrice] = useState(
+    product?.capitalizationPrice != null ? String(product.capitalizationPrice) : ''
+  );
+  const [variantSkus, setVariantSkus] = useState<ProductVariantOption[]>(
+    product?.variantSkus ?? []
+  );
+  const [purchaseCondition, setPurchaseCondition] = useState<ProductPurchaseCondition>(
+    product?.purchaseCondition ?? {}
+  );
+  const [categorySpecs, setCategorySpecs] = useState<ProductCategorySpecs>(
+    product?.categorySpecs ?? {}
+  );
+
   const [error, setError] = useState<string | null>(null);
+
+  const duplicateSkuOwner = allProducts.find(
+    (p) => p.code.trim().toUpperCase() === code.trim().toUpperCase() && p.id !== product?.id
+  );
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || !code.trim()) {
-      setError('El código SKU y el nombre son obligatorios.');
+    setError(null);
+
+    if (duplicateSkuOwner) {
+      setError(
+        `El código SKU ${duplicateSkuOwner.code} ya está registrado en "${duplicateSkuOwner.name}". Usa el botón Editar sobre ese producto o escribe otro SKU.`
+      );
       return;
     }
-    if (price <= 0) {
-      setError('El precio debe ser mayor que cero.');
+
+    const parsedCap = capitalizationPrice.trim() ? Number(capitalizationPrice) : null;
+    const parsedStock = stockValue.trim() === '' ? null : Number(stockValue);
+    const validationErrors = validateProductFields({
+      code,
+      name,
+      price: Number(price),
+      originalPrice: originalPrice ? Number(originalPrice) : null,
+      capitalizationPrice: parsedCap,
+      stock: parsedStock,
+      promoType,
+      giftName,
+      isPermanent,
+      campaignId,
+      image: media.find((item) => item.type === 'image')?.url || product?.image || '',
+    });
+
+    if (validationErrors.length > 0) {
+      setError(validationErrors[0]);
       return;
     }
 
@@ -77,7 +157,7 @@ export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onC
       originalPrice: originalPrice ? Number(originalPrice) : undefined,
       image: cover,
       media,
-      description: description.trim() || 'Producto oficial Yanbal Prestige de alta cosmética botánica.',
+      description: description.trim() || 'Producto oficial Zorvela de alta cosmética botánica.',
       isTop: product?.isTop,
       badge: badge.trim() || undefined,
       usageSteps: parsedSteps.length > 0 ? parsedSteps : ['Paso 1: Aplicar sobre piel limpia.'],
@@ -86,9 +166,33 @@ export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onC
       botanicalDesc: botanicalDesc.trim(),
       warrantyTitle: warrantyTitle.trim(),
       warrantyDesc: warrantyDesc.trim(),
-      commitmentTitle: 'Compromiso Yanbal Prestige',
+      commitmentTitle: 'Compromiso Zorvela',
       commitmentText: commitmentText.trim(),
       active: product?.active ?? true,
+      isPermanent,
+      campaignId: isPermanent ? null : campaignId || null,
+      stock: stockValue.trim() === '' ? null : Math.max(0, Number(stockValue) || 0),
+      minStockAlert: Math.max(0, Number(minStockAlert) || 3),
+      promoType,
+      giftName: promoType === 'con_obsequio' ? giftName.trim() || null : null,
+      giftSku: promoType === 'con_obsequio' ? giftSku.trim() || null : null,
+      variants: variantsText.split('\n').map((s) => s.trim()).filter(Boolean),
+      consultationQuestions: questionsText.split('\n').map((s) => s.trim()).filter(Boolean),
+      relatedProducts,
+      brandLine: brandLine.trim() || null,
+      netContentValue: netContentValue ? Number(netContentValue) : null,
+      netContentUnit: netContentUnit || null,
+      catalogPage: catalogPage ? Number(catalogPage) : null,
+      capitalizationPrice: capitalizationPrice ? Number(capitalizationPrice) : null,
+      variantSkus,
+      purchaseCondition: Object.values(purchaseCondition).some((v) => v !== undefined && v !== '')
+        ? purchaseCondition
+        : null,
+      categorySpecs: Object.values(categorySpecs).some((v) =>
+        Array.isArray(v) ? v.length > 0 : Boolean(v)
+      )
+        ? categorySpecs
+        : null,
     });
   };
 
@@ -150,6 +254,9 @@ export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onC
           <option value="perfumes">Perfumería Fina</option>
           <option value="maquillaje">Maquillaje</option>
           <option value="joyeria">Joyería Fina</option>
+          <option value="cuidado">Cuidado Personal</option>
+          <option value="hombre">Mundo Hombre</option>
+          <option value="ninos">Bebés & Niños</option>
         </select>
         <input
           type="text"
@@ -171,6 +278,26 @@ export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onC
         <MediaUploader media={media} onChange={setMedia} maxFiles={10} label="Galería del producto" hint="Fotos y videos. La primera foto se usa como portada." />
       </div>
 
+      <ProductCommercialFields
+        price={price}
+        brandLine={brandLine}
+        setBrandLine={setBrandLine}
+        netContentValue={netContentValue}
+        setNetContentValue={setNetContentValue}
+        netContentUnit={netContentUnit}
+        setNetContentUnit={setNetContentUnit}
+        catalogPage={catalogPage}
+        setCatalogPage={setCatalogPage}
+        capitalizationPrice={capitalizationPrice}
+        setCapitalizationPrice={setCapitalizationPrice}
+      />
+
+      <ProductCategorySpecsForm
+        category={category}
+        specs={categorySpecs}
+        onChange={setCategorySpecs}
+      />
+
       <ProductPdpFields
         botanicalTitle={botanicalTitle}
         setBotanicalTitle={setBotanicalTitle}
@@ -186,6 +313,38 @@ export const ProductForm: React.FC<Props> = ({ product, defaultCode, onSave, onC
         setConsultantTip={setConsultantTip}
         commitmentText={commitmentText}
         setCommitmentText={setCommitmentText}
+      />
+
+      <ProductPromoFields
+        campaigns={campaigns}
+        allProducts={allProducts}
+        currentProductId={product?.id}
+        currentCategory={category}
+        currentBrandLine={brandLine}
+        isPermanent={isPermanent}
+        setIsPermanent={setIsPermanent}
+        campaignId={campaignId}
+        setCampaignId={setCampaignId}
+        stockValue={stockValue}
+        setStockValue={setStockValue}
+        minStockAlert={minStockAlert}
+        setMinStockAlert={setMinStockAlert}
+        promoType={promoType}
+        setPromoType={setPromoType}
+        giftName={giftName}
+        setGiftName={setGiftName}
+        giftSku={giftSku}
+        setGiftSku={setGiftSku}
+        variantsText={variantsText}
+        setVariantsText={setVariantsText}
+        variantSkus={variantSkus}
+        setVariantSkus={setVariantSkus}
+        purchaseCondition={purchaseCondition}
+        setPurchaseCondition={setPurchaseCondition}
+        questionsText={questionsText}
+        setQuestionsText={setQuestionsText}
+        relatedProducts={relatedProducts}
+        setRelatedProducts={setRelatedProducts}
       />
 
       {error && (

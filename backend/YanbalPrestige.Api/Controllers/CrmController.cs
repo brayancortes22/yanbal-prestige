@@ -11,7 +11,7 @@ namespace YanbalPrestige.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
+[Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Developer},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
 public class CrmController : ControllerBase
 {
     private readonly ICrmService _crmService;
@@ -26,7 +26,7 @@ public class CrmController : ControllerBase
     private string CurrentUserId =>
         User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
-    private bool IsDirector => User.IsInRole(AuthRoles.Director);
+    private bool IsDirector => User.IsInRole(AuthRoles.Director) || User.IsInRole(AuthRoles.Developer);
 
     private bool IsLeader => User.IsInRole(AuthRoles.Leader);
 
@@ -84,8 +84,23 @@ public class CrmController : ControllerBase
         if (!IsDirector)
             client.ConsultantId = CurrentUserId;
 
-        if (string.IsNullOrWhiteSpace(client.ConsultantId) || string.IsNullOrWhiteSpace(client.FullName))
-            return BadRequest(new { message = "ConsultantId y Nombre Completo son requeridos." });
+        var fullName = (client.FullName ?? string.Empty).Trim();
+        var phone = (client.Phone ?? string.Empty).Trim();
+        var email = (client.Email ?? string.Empty).Trim();
+
+        if (string.IsNullOrWhiteSpace(client.ConsultantId) || fullName.Length < 3)
+            return BadRequest(new { message = "El nombre completo de la clienta es obligatorio (mínimo 3 caracteres)." });
+
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^[0-9+\s()-]{7,30}$"))
+            return BadRequest(new { message = "El celular o WhatsApp de la clienta es obligatorio y debe tener entre 7 y 30 caracteres válidos." });
+
+        if (!string.IsNullOrEmpty(email) &&
+            !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            return BadRequest(new { message = "El correo electrónico de la clienta no es válido." });
+
+        client.FullName = fullName;
+        client.Phone = phone;
+        client.Email = email;
 
         var saved = await _crmService.SaveClientAsync(client);
         return Ok(saved);

@@ -100,7 +100,11 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> GetUsers()
     {
         var users = await _authService.GetUsersAsync();
-        if (User.IsInRole(AuthRoles.Director)) return Ok(users);
+        if (User.IsInRole(AuthRoles.Director) || User.IsInRole(AuthRoles.Developer))
+            return Ok(users);
+
+        if (User.IsInRole(AuthRoles.Assistant))
+            return Ok(users.Select(u => new { u.Id, u.FullName, u.Email, u.Role, u.Phone, u.Zone, u.IsActive, u.LeaderId }));
 
         var currentId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -118,6 +122,47 @@ public class AuthController : ControllerBase
         var users = await _authService.GetUsersAsync();
         var existing = users.FirstOrDefault(u => u.Id == userDto.Id);
         var currentId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var normalizedEmail = (userDto.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedEmail) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(normalizedEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+        {
+            return BadRequest(new { message = "Debes ingresar un correo electrónico válido." });
+        }
+
+        var cleanName = (userDto.FullName ?? string.Empty).Trim();
+        if (cleanName.Length < 3)
+            return BadRequest(new { message = "El nombre completo debe tener al menos 3 caracteres." });
+
+        var cleanPhone = (userDto.Phone ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(cleanPhone) &&
+            !System.Text.RegularExpressions.Regex.IsMatch(cleanPhone, @"^[0-9+\s()-]{7,30}$"))
+        {
+            return BadRequest(new { message = "El número de WhatsApp/teléfono no tiene un formato válido." });
+        }
+
+        if (!Enum.IsDefined(typeof(UserRole), userDto.Role))
+            return BadRequest(new { message = "El rol seleccionado no es válido." });
+
+        if (!string.IsNullOrWhiteSpace(userDto.Password) &&
+            (userDto.Password.Length < 8 || !userDto.Password.Any(char.IsLetter) || !userDto.Password.Any(char.IsDigit)))
+        {
+            return BadRequest(new { message = "La contraseña debe tener mínimo 8 caracteres, incluyendo letras y números." });
+        }
+
+        var emailInUse = users.Any(u =>
+            !string.Equals(u.Id, userDto.Id, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(u.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase));
+        if (emailInUse)
+        {
+            return Conflict(new
+            {
+                message = $"Ya existe un integrante registrado con el correo {normalizedEmail}."
+            });
+        }
+        userDto.FullName = cleanName;
+        userDto.Email = normalizedEmail;
+        userDto.Phone = cleanPhone;
 
         if (userDto.Role == UserRole.Developer)
         {

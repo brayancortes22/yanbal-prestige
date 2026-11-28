@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using YanbalPrestige.Api.Common.Security;
 using YanbalPrestige.Api.Data;
 using YanbalPrestige.Api.DTOs;
 using YanbalPrestige.Api.Entities;
@@ -18,14 +19,19 @@ public class CatalogService : ICatalogService
         _mediaService = mediaService;
     }
 
-    public async Task<List<Product>> GetProductsAsync(ProductFilterDto filter)
+    public async Task<List<Product>> GetProductsAsync(ProductFilterDto filter, bool includeStaffPricing = false)
     {
-        // Include de la categoría: la etiqueta ya no se guarda duplicada.
-        IQueryable<Product> query = _context.Products.AsNoTracking().Include(p => p.CategoryRef);
+        IQueryable<Product> query = _context.Products
+            .AsNoTracking()
+            .Include(p => p.CategoryRef)
+            .Include(p => p.CampaignRef);
 
         if (filter.OnlyActive)
         {
-            query = query.Where(p => p.IsActive);
+            var colombiaNow = DateTime.UtcNow.AddHours(-5);
+            query = query.Where(p =>
+                p.IsActive &&
+                (p.IsPermanent || p.CampaignRef == null || (p.CampaignRef.IsActive && p.CampaignRef.EndDate > colombiaNow)));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Category) && filter.Category.ToLower() != "all")
@@ -38,22 +44,81 @@ public class CatalogService : ICatalogService
             var term = filter.Query.Trim().ToLower();
             query = query.Where(p => p.Name.ToLower().Contains(term)
                                   || p.Code.ToLower().Contains(term)
-                                  || p.Description.ToLower().Contains(term));
+                                  || p.Description.ToLower().Contains(term)
+                                  || (p.BrandLine != null && p.BrandLine.ToLower().Contains(term)));
         }
 
         var products = await query.ToListAsync();
+        if (!includeStaffPricing)
+        {
+            foreach (var prod in products) prod.CapitalizationPrice = null;
+        }
         HydrateMedia(products);
+        await HydrateRelatedAsync(products);
         return products;
     }
 
-    public async Task<Product?> GetProductByIdAsync(string id)
+    public async Task<Product?> GetProductByIdAsync(string id, bool includeStaffPricing = false)
     {
         var product = await _context.Products.AsNoTracking()
             .Include(p => p.CategoryRef)
+            .Include(p => p.CampaignRef)
             .FirstOrDefaultAsync(p => p.Id == id);
 
-        if (product != null) HydrateMedia(new[] { product });
+        if (product != null)
+        {
+            if (!includeStaffPricing) product.CapitalizationPrice = null;
+            HydrateMedia(new[] { product });
+            await HydrateRelatedAsync(new[] { product });
+        }
         return product;
+    }
+
+    public async Task<Product?> GetProductByCodeAsync(string code)
+    {
+        var clean = (code ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(clean)) return null;
+        return await _context.Products.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Code == clean);
+    }
+
+    private async Task HydrateRelatedAsync(IEnumerable<Product> products)
+    {
+        var list = products.ToList();
+        if (list.Count == 0) return;
+
+        var ids = list.Select(p => p.Id).ToList();
+        var relRows = await _context.RelatedProducts.AsNoTracking()
+            .Where(r => ids.Contains(r.ProductId))
+            .OrderBy(r => r.Order)
+            .ToListAsync();
+
+        if (relRows.Count == 0) return;
+
+        var targetIds = relRows.Select(r => r.RelatedId).Distinct().ToList();
+        var targets = await _context.Products.AsNoTracking()
+            .Where(p => targetIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
+
+        foreach (var prod in list)
+        {
+            prod.RelatedProducts = relRows
+                .Where(r => r.ProductId == prod.Id && targets.ContainsKey(r.RelatedId))
+                .Select(r =>
+                {
+                    var t = targets[r.RelatedId];
+                    return new ProductRelationItem
+                    {
+                        RelatedId = t.Id,
+                        Code = t.Code,
+                        Name = t.Name,
+                        Price = t.Price,
+                        Image = t.Image,
+                        Reason = r.Reason
+                    };
+                })
+                .ToList();
+        }
     }
 
     private static List<ProductMedia> ParseMedia(string? json)
@@ -81,6 +146,15 @@ public class CatalogService : ICatalogService
     {
         var newMedia = SanitizeMedia(dto.Media);
 
+        string? resolvedCampaignId = null;
+        if (!string.IsNullOrWhiteSpace(dto.CampaignId))
+        {
+            var campKey = dto.CampaignId.Trim();
+            var matchedCampaign = await _context.Campaigns.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == campKey || c.Code == campKey);
+            resolvedCampaignId = matchedCampaign?.Id;
+        }
+
         var product = new Product
         {
             Id = string.IsNullOrWhiteSpace(dto.Id) ? Guid.NewGuid().ToString() : dto.Id,
@@ -101,6 +175,23 @@ public class CatalogService : ICatalogService
             CommitmentTitle = dto.CommitmentTitle,
             CommitmentText = dto.CommitmentText,
             IsActive = dto.IsActive,
+            CampaignId = resolvedCampaignId,
+            IsPermanent = dto.IsPermanent,
+            Stock = dto.Stock,
+            MinStockAlert = dto.MinStockAlert,
+            PromoType = string.IsNullOrWhiteSpace(dto.PromoType) ? "ninguna" : dto.PromoType.Trim(),
+            GiftName = string.IsNullOrWhiteSpace(dto.GiftName) ? null : dto.GiftName.Trim(),
+            GiftSku = string.IsNullOrWhiteSpace(dto.GiftSku) ? null : dto.GiftSku.Trim(),
+            VariantsJson = string.IsNullOrWhiteSpace(dto.VariantsJson) ? "[]" : dto.VariantsJson,
+            ConsultationQuestionsJson = string.IsNullOrWhiteSpace(dto.ConsultationQuestionsJson) ? "[]" : dto.ConsultationQuestionsJson,
+            BrandLine = string.IsNullOrWhiteSpace(dto.BrandLine) ? null : dto.BrandLine.Trim(),
+            NetContentValue = dto.NetContentValue,
+            NetContentUnit = string.IsNullOrWhiteSpace(dto.NetContentUnit) ? null : dto.NetContentUnit.Trim().ToLowerInvariant(),
+            CatalogPage = dto.CatalogPage,
+            CapitalizationPrice = dto.CapitalizationPrice,
+            PurchaseConditionJson = string.IsNullOrWhiteSpace(dto.PurchaseConditionJson) ? "{}" : dto.PurchaseConditionJson,
+            VariantSkusJson = string.IsNullOrWhiteSpace(dto.VariantSkusJson) ? "[]" : dto.VariantSkusJson,
+            CategorySpecsJson = string.IsNullOrWhiteSpace(dto.CategorySpecsJson) ? "{}" : dto.CategorySpecsJson,
             // Si el cliente no envía la galería, se conserva la existente.
             MediaJson = dto.Media == null
                 ? "[]"
@@ -122,13 +213,15 @@ public class CatalogService : ICatalogService
             await _context.ProductCategories.AddAsync(category);
         }
 
-        var existing = await _context.Products.FindAsync(product.Id);
+        var existing = await _context.Products
+            .FirstOrDefaultAsync(p => p.Id == product.Id || p.Code == product.Code);
         if (existing == null)
         {
             await _context.Products.AddAsync(product);
         }
         else
         {
+            product.Id = existing.Id;
             // Autolimpieza: purga la imagen física anterior si fue reemplazada.
             if (!string.IsNullOrWhiteSpace(existing.Image) &&
                 existing.Image != product.Image &&
@@ -163,7 +256,58 @@ public class CatalogService : ICatalogService
         }
 
         await _context.SaveChangesAsync();
+
+        if (dto.RelatedProducts != null)
+        {
+            var oldRels = await _context.RelatedProducts
+                .Where(r => r.ProductId == product.Id)
+                .ToListAsync();
+            if (oldRels.Count > 0) _context.RelatedProducts.RemoveRange(oldRels);
+
+            int relOrder = 1;
+            var seenRel = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { product.Id };
+            foreach (var rel in dto.RelatedProducts)
+            {
+                if (string.IsNullOrWhiteSpace(rel.RelatedId) || !seenRel.Add(rel.RelatedId)) continue;
+                var targetExists = await _context.Products.AnyAsync(p => p.Id == rel.RelatedId);
+                if (!targetExists) continue;
+                await _context.RelatedProducts.AddAsync(new RelatedProduct
+                {
+                    Id = $"rel-{product.Id}-{rel.RelatedId}",
+                    ProductId = product.Id,
+                    RelatedId = rel.RelatedId,
+                    Reason = (rel.Reason ?? string.Empty).Trim(),
+                    Order = relOrder++
+                });
+            }
+            await _context.SaveChangesAsync();
+        }
+
+        if (product.Stock.HasValue && product.Stock.Value <= product.MinStockAlert)
+        {
+            await _context.Notifications.AddAsync(new SystemNotification
+            {
+                Id = $"notif-stk-{product.Id}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
+                TargetRole = AuthRoles.Director,
+                Type = product.Stock.Value <= 0 ? "producto_agotado" : "stock_bajo",
+                Title = product.Stock.Value <= 0 ? $"Producto agotado: {product.Code}" : $"Stock bajo: {product.Code}",
+                Message = $"{product.Name} tiene {product.Stock.Value} unidad(es) disponible(s) (mínimo alerta: {product.MinStockAlert}).",
+                ReferenceId = product.Id,
+                TargetRoute = "/admin/catalogo",
+                CreatedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+        }
+
         product.CategoryRef = category;
+        if (!string.IsNullOrWhiteSpace(product.CampaignId))
+        {
+            // FindAsync mantiene la entidad Campaign rastreada como Unchanged en el mismo DbContext,
+            // evitando que EF Core intente re-insertarla en campanas al guardar el siguiente producto
+            // del lote o el registro de auditoría posterior.
+            product.CampaignRef = await _context.Campaigns.FindAsync(product.CampaignId);
+        }
+        await HydrateRelatedAsync(new[] { product });
         return product;
     }
 

@@ -1,4 +1,5 @@
 using YanbalPrestige.Api.Services.Interfaces;
+using YanbalPrestige.Api.Services.Implementations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,7 +43,7 @@ public class OrdersController : ControllerBase
     private string CurrentUserId =>
         User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
-    private bool IsDirector => User.IsInRole(AuthRoles.Director);
+    private bool IsDirector => User.IsInRole(AuthRoles.Director) || User.IsInRole(AuthRoles.Developer);
 
     /// <summary>La asistente administrativa también supervisa las ventas.</summary>
     private bool IsAdmin => IsDirector || User.IsInRole(AuthRoles.Assistant);
@@ -98,15 +99,17 @@ public class OrdersController : ControllerBase
 
         if (IsAdmin) return null;
 
-        // Autopedido público: sin sesión, la primera consultora activa.
-        return await _db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.Role == UserRole.Consultant)
-            .OrderBy(u => u.FullName)
-            .FirstOrDefaultAsync();
+        // Autopedido público: asigna rotativamente según zona/ciudad declarada.
+        var (picked, _) = await ZoneOrderAssignmentHelper.PickRotatingConsultantByZoneAsync(
+            _db,
+            dto.CoverageZone,
+            dto.ClientCity
+        );
+        return picked;
     }
 
     [HttpGet]
-    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
+    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Developer},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
     public async Task<IActionResult> GetAll([FromQuery] OrderFilterDto filter)
     {
         var q = _db.Orders.AsNoTracking()
@@ -146,11 +149,22 @@ public class OrdersController : ControllerBase
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync();
 
-        return Ok(new { total, page, pageSize, data = orders.Select(MapToDto).ToList() });
+        var consultantIds = orders.Select(o => o.ConsultantId).Distinct().ToList();
+        var phoneByConsultant = await _db.Users.AsNoTracking()
+            .Where(u => consultantIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.Phone);
+
+        return Ok(new
+        {
+            total,
+            page,
+            pageSize,
+            data = orders.Select(o => MapToDto(o, phoneByConsultant.GetValueOrDefault(o.ConsultantId))).ToList()
+        });
     }
 
     [HttpGet("{id}")]
-    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
+    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Developer},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
     public async Task<IActionResult> GetById(string id)
     {
         var order = await _db.Orders.AsNoTracking()
@@ -187,23 +201,53 @@ public class OrdersController : ControllerBase
             if (existing != null) return Ok(MapToDto(existing));
         }
 
-        // Anti-tampering: el precio y el nombre SIEMPRE salen del catálogo,
-        // nunca de lo que envía el navegador.
+        if (string.Equals(dto.Source, "pedido_catalogo", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Los pedidos por código libre de cartilla están deshabilitados. Agrega los productos directamente desde el catálogo." });
+
+        var isWebOrder =
+            string.Equals(dto.Source, "web_catalogo", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(dto.Source, "tienda_web", StringComparison.OrdinalIgnoreCase);
+
+        // Anti-tampering: en todos los pedidos el precio y nombre SIEMPRE salen del catálogo activo.
+        var orderItems = new List<OrderItem>();
         var productIds = dto.Items.Select(i => i.ProductId).Distinct().ToList();
         if (productIds.Count != dto.Items.Count)
             return BadRequest(new { message = "Hay productos duplicados en el pedido." });
 
-        var products = await _db.Products.AsNoTracking()
+        var products = await _db.Products
             .Where(p => productIds.Contains(p.Id) && p.IsActive)
             .ToDictionaryAsync(p => p.Id);
 
-        var orderItems = new List<OrderItem>();
         foreach (var item in dto.Items)
         {
             if (!products.TryGetValue(item.ProductId, out var product))
                 return BadRequest(new { message = $"Producto no disponible: {item.ProductSku}." });
+            if (product.Price <= 0)
+                return BadRequest(new { message = $"El producto {product.Name} no tiene un precio válido configurado." });
             if (item.Quantity is < 1 or > 99)
                 return BadRequest(new { message = "La cantidad por referencia debe estar entre 1 y 99." });
+            if (product.Stock.HasValue)
+            {
+                if (product.Stock.Value <= 0)
+                    return BadRequest(new { message = $"Producto agotado temporalmente: {product.Name}." });
+                if (product.Stock.Value < item.Quantity)
+                    return BadRequest(new { message = $"Solo quedan {product.Stock.Value} unidad(es) disponibles de {product.Name}." });
+                product.Stock = Math.Max(0, product.Stock.Value - item.Quantity);
+                if (product.Stock.Value <= product.MinStockAlert)
+                {
+                    await _db.Notifications.AddAsync(new SystemNotification
+                    {
+                        Id = $"notif-stk-{product.Id}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
+                        TargetRole = AuthRoles.Director,
+                        Type = product.Stock.Value <= 0 ? "producto_agotado" : "stock_bajo",
+                        Title = product.Stock.Value <= 0 ? $"Producto agotado: {product.Code}" : $"Stock bajo: {product.Code}",
+                        Message = $"{product.Name} quedó con {product.Stock.Value} unidad(es) tras el pedido.",
+                        ReferenceId = product.Id,
+                        TargetRoute = "/admin/catalogo",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+            }
 
             orderItems.Add(new OrderItem
             {
@@ -216,9 +260,8 @@ public class OrdersController : ControllerBase
             });
         }
 
-        var source = string.Equals(dto.Source, "web_catalogo", StringComparison.OrdinalIgnoreCase)
-            ? "web_catalogo"
-            : "venta_directa";
+        var source = isWebOrder ? "web_catalogo" : "venta_directa";
+        var notes = dto.Notes;
 
         var consultant = await ResolveConsultantAsync(dto);
         if (consultant == null)
@@ -238,7 +281,9 @@ public class OrdersController : ControllerBase
             ConsultantId = consultant.Id,
             ConsultantName = consultant.FullName,
             Source = source,
-            Notes = dto.Notes,
+            Notes = notes,
+            PromoAcknowledgmentsJson = string.IsNullOrWhiteSpace(dto.PromoAcknowledgmentsJson) ? "[]" : dto.PromoAcknowledgmentsJson,
+            CoverageZone = string.IsNullOrWhiteSpace(dto.CoverageZone) ? dto.ClientCity.Trim() : dto.CoverageZone.Trim(),
             IdempotencyKey = key,
             AcceptedHabeasData = true,
             Items = orderItems
@@ -280,6 +325,22 @@ public class OrdersController : ControllerBase
         {
             order.InvoiceNumber = await NextInvoiceNumberAsync();
             _db.Orders.Add(order);
+            if (isWebOrder)
+            {
+                await ZoneOrderAssignmentHelper.CreateWebOrderNotificationsAsync(
+                    _db,
+                    order,
+                    consultant,
+                    order.CoverageZone
+                );
+            }
+            if (!string.IsNullOrWhiteSpace(order.PromoAcknowledgmentsJson) && order.PromoAcknowledgmentsJson != "[]")
+            {
+                var actor = string.IsNullOrWhiteSpace(CurrentUserId) ? order.ClientPhone : CurrentUserId;
+                await _audit.LogAsync(actor, "CONSTANCIA_PROMO_ORDEN", "pedidos", order.Id,
+                    new { order.InvoiceNumber, order.Source, acknowledgments = order.PromoAcknowledgmentsJson },
+                    HttpContext.Connection.RemoteIpAddress?.ToString());
+            }
             await _db.SaveChangesAsync();
         }
         finally
@@ -290,11 +351,11 @@ public class OrdersController : ControllerBase
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         await _audit.LogAsync(string.IsNullOrWhiteSpace(CurrentUserId) ? order.ClientEmail : CurrentUserId, "CREAR_PEDIDO", "pedidos", order.Id, new { order.InvoiceNumber, order.TotalAmount, order.ClientName, order.Source }, ip);
 
-        return CreatedAtAction(nameof(GetById), new { id = order.Id }, MapToDto(order));
+        return CreatedAtAction(nameof(GetById), new { id = order.Id }, MapToDto(order, consultant.Phone));
     }
 
     [HttpPatch("{id}/status")]
-    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
+    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Developer},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
     public async Task<IActionResult> UpdateStatus(string id, [FromBody] UpdateOrderStatusDto dto)
     {
         var order = await _db.Orders
@@ -347,7 +408,7 @@ public class OrdersController : ControllerBase
     /// lista completa al registrar, editar o eliminar un abono.
     /// </summary>
     [HttpPut("{id}/payments")]
-    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
+    [Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Developer},{AuthRoles.Assistant},{AuthRoles.Leader},{AuthRoles.Consultant}")]
     public async Task<IActionResult> UpdatePayments(string id, [FromBody] List<CreatePaymentDto> payments)
     {
         var order = await _db.Orders
@@ -403,7 +464,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPatch("{id}/assign")]
-    [Authorize(Roles = AuthRoles.Director)]
+    [Authorize(Roles = AuthRoles.Owners)]
     public async Task<IActionResult> AssignConsultant(string id, [FromBody] AssignConsultantDto dto)
     {
         var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == id);
@@ -441,7 +502,9 @@ public class OrdersController : ControllerBase
         return "abono";
     }
 
-    private static OrderDto MapToDto(Order o) => new(
+    private static OrderDto MapToDto(Order o) => MapToDto(o, null);
+
+    private static OrderDto MapToDto(Order o, string? consultantPhone) => new(
         o.Id, o.InvoiceNumber, o.ClientId, o.ClientName, o.ClientPhone, o.ClientCity, o.ClientAddress,
         o.ClientEmail, o.ClientDocumentId, o.ClientNeighborhood, o.ClientPostalCode,
         o.ConsultantId, o.ConsultantName, o.TotalAmount, o.PaymentStatus, o.DeliveryStatus,
@@ -453,6 +516,6 @@ public class OrdersController : ControllerBase
             .OrderBy(p => p.Date)
             .Select(p => new PaymentDto(p.Id, p.Amount, p.Method, p.Note, p.Date))
             .ToList(),
-        o.IdempotencyKey, o.AcceptedHabeasData
+        o.IdempotencyKey, o.AcceptedHabeasData, o.CoverageZone, o.PromoAcknowledgmentsJson, consultantPhone
     );
 }

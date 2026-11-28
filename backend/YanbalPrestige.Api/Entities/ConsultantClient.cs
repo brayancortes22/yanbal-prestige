@@ -53,6 +53,18 @@ public class ConsultantClient
     [Column("tipo_piel")]
     public string SkinType { get; set; } = "Mixta";
 
+    [MaxLength(40)]
+    [Column("subtono_piel")]
+    public string? SkinSubtone { get; set; }
+
+    [MaxLength(60)]
+    [Column("tipo_cabello")]
+    public string? HairType { get; set; }
+
+    [MaxLength(20)]
+    [Column("talla_anillo")]
+    public string? RingSize { get; set; }
+
     [Column("categoria_favorita")]
     [MaxLength(100)]
     public string FavoriteCategory { get; set; } = "Tratamiento Facial";
@@ -64,6 +76,13 @@ public class ConsultantClient
     [MaxLength(100)]
     [Column("preferencia_joyeria")]
     public string? JewelryPreference { get; set; }
+
+    [Column("alergias")]
+    public string? Allergies { get; set; }
+
+    [MaxLength(150)]
+    [Column("preferencia_maquillaje")]
+    public string? MakeupPreference { get; set; }
 
     [Column("notas")]
     public string? Notes { get; set; }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, X, AlertTriangle } from 'lucide-react';
 import type { EventItem, MediaItem } from '../../../types';
 import { MediaUploader } from '../../media/MediaUploader';
+import { getMinLocalDate } from '../../../utils/dateValidation';
 
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=600&q=80';
@@ -15,7 +16,7 @@ interface Props {
 export const EventForm: React.FC<Props> = ({ event, onSave, onCancel }) => {
   const [title, setTitle] = useState(event?.title ?? '');
   const [startDate, setStartDate] = useState(
-    event?.startAt?.slice(0, 10) || new Date().toISOString().slice(0, 10)
+    event?.startAt?.slice(0, 10) || getMinLocalDate()
   );
   const [startTime, setStartTime] = useState(
     event?.startAt ? event.startAt.slice(11, 16) : '15:00'
@@ -43,8 +44,12 @@ export const EventForm: React.FC<Props> = ({ event, onSave, onCancel }) => {
   const handleSubmit = (submitEvent: React.FormEvent) => {
     submitEvent.preventDefault();
 
-    if (!title.trim() || !startDate || !startTime || !endTime) {
-      setError('El título, la fecha y el horario son obligatorios.');
+    if (title.trim().length < 3 || !startDate || !startTime || !endTime) {
+      setError('El título (mínimo 3 caracteres), la fecha y el horario son obligatorios.');
+      return;
+    }
+    if (modality === 'Presencial' && location.trim().length < 3) {
+      setError('Indica la ubicación del evento presencial.');
       return;
     }
 
@@ -127,7 +132,7 @@ export const EventForm: React.FC<Props> = ({ event, onSave, onCancel }) => {
         <input
           type="date"
           required
-          min={new Date().toISOString().slice(0, 10)}
+          min={getMinLocalDate()}
           value={startDate}
           onChange={(changeEvent) => setStartDate(changeEvent.target.value)}
           className="p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50"

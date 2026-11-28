@@ -1,8 +1,24 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { X, CheckCircle2, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react';
 import type { CartItem, Order } from '../../types';
 import { useConfig } from '../../context/ConfigContext';
+import { useCart } from '../../context/CartContext';
 import { PostalCodeField } from '../common/PostalCodeField';
+import { BRAND_CONFIG } from '../../data/brandConfig';
+import {
+  buildPromoAcknowledgmentRecords,
+  evaluatePromoConditions,
+  formatConstanciaNote,
+} from '../../utils/promoConditions';
+import { PromoConditionBanner } from './PromoConditionBanner';
+import { isValidEmail, isValidPhone } from '../../utils/formValidators';
+
+function normalizeWhatsappNumber(raw?: string | null): string {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (digits.length === 10 && digits.startsWith('3')) return `57${digits}`;
+  if (digits.length >= 11) return digits;
+  return BRAND_CONFIG.whatsappFallback;
+}
 
 interface OrderCheckoutModalProps {
   isOpen: boolean;
@@ -19,39 +35,92 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
   totalPrice,
   onOrderSuccess,
 }) => {
-  const { saveOrder, users, orders } = useConfig();
+  const { saveOrder, users, orders, zones, products } = useConfig();
+  const { addToCart } = useCart();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [documentId, setDocumentId] = useState('');
+  const [coverageZone, setCoverageZone] = useState('');
   const [city, setCity] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [address, setAddress] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [acceptedHabeasData, setAcceptedHabeasData] = useState(false);
+  const [promoAcknowledged, setPromoAcknowledged] = useState(false);
   const [trapField, setTrapField] = useState('');
+  const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
+  const formScrollRef = useRef<HTMLFormElement | null>(null);
+
+  const reportValidationError = (msg: string) => {
+    setFormError(msg);
+    requestAnimationFrame(() => {
+      formScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  };
+
+  const promoWarnings = useMemo(
+    () =>
+      evaluatePromoConditions(
+        cart.map((c) => ({
+          productId: c.product.id,
+          code: c.product.code,
+          name: c.product.name,
+          quantity: c.quantity,
+        })),
+        products
+      ),
+    [cart, products]
+  );
 
   if (!isOpen) return null;
 
   const defaultConsultant = users.find((u) => u.active && u.role === 'CONSULTORA') || users[0] || {
     id: 'usr-2',
     name: 'Carolina Mejía',
+    phone: BRAND_CONFIG.whatsappFallback,
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
 
     // 1. Detección Anti-Bots (Honeypot)
     if (trapField && trapField.trim() !== '') {
-      alert('Validación de seguridad perimetral activada.');
+      reportValidationError('Validación de seguridad perimetral activada.');
       return;
     }
 
-    // 2. Validación de Ley 1581 (Habeas Data)
+    if (fullName.trim().length < 3) {
+      reportValidationError('Ingresa tu nombre completo (mínimo 3 caracteres).');
+      return;
+    }
+    if (!isValidPhone(phone)) {
+      reportValidationError('Ingresa un número de WhatsApp válido (mínimo 7 dígitos).');
+      return;
+    }
+    if (email.trim() && !isValidEmail(email)) {
+      reportValidationError('El correo electrónico para la factura no tiene un formato válido.');
+      return;
+    }
+    if (zones.length > 0 && !coverageZone.trim()) {
+      reportValidationError('Selecciona tu zona de cobertura para asignar tu asesora.');
+      return;
+    }
+    if (city.trim().length < 2) {
+      reportValidationError('Ingresa la ciudad o municipio de entrega.');
+      return;
+    }
+
+    // 2. Validación de Ley 1581 (Habeas Data) y Constancia de Promo
     if (!acceptedHabeasData) {
-      alert('Debe aceptar la política de tratamiento de datos personales según la Ley 1581 de 2012.');
+      reportValidationError('Debes aceptar la política de tratamiento de datos personales según la Ley 1581 de 2012.');
+      return;
+    }
+    if (promoWarnings.length > 0 && !promoAcknowledged) {
+      reportValidationError('Confirma si deseas completar el combo o llevar estos artículos por separado.');
       return;
     }
 
@@ -71,6 +140,14 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
       }, 0);
       const invoiceNumber = `${prefix}${String(lastSeq + 1).padStart(3, '0')}`;
 
+      const variantSummary = cart
+        .filter((item) => item.variantNote?.trim())
+        .map((item) => `${item.product.code}: ${item.variantNote?.trim()}`)
+        .join(' | ');
+
+      const promoRecords = buildPromoAcknowledgmentRecords(promoWarnings, 'cliente');
+      const promoNote = formatConstanciaNote(promoRecords);
+
       const newOrder: Order = {
         id: `ord-${Date.now()}`,
         invoiceNumber,
@@ -88,12 +165,24 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
         paymentStatus: 'pendiente',
         deliveryStatus: 'preparacion',
         source: 'web_catalogo',
+        coverageZone: coverageZone || city.trim(),
+        promoAcknowledgments: promoRecords,
+        notes: [
+          '[PEDIDO WEB TIENDA]',
+          coverageZone ? `Zona: ${coverageZone}` : '',
+          variantSummary ? `Variantes: ${variantSummary}` : '',
+          promoNote,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         items: cart.map((item) => ({
           productId: item.product.id,
           productCode: item.product.code,
-          productName: item.product.name,
+          productName: item.variantNote
+            ? `${item.product.name} [${item.variantNote}]`
+            : item.product.name,
           unitPrice: item.product.price,
           quantity: item.quantity,
           subtotal: item.product.price * item.quantity,
@@ -104,22 +193,43 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
       // devuelve la API, no los valores calculados por el navegador.
       const saved = await saveOrder(newOrder);
       if (!saved) {
-        alert('No se pudo registrar el pedido en el servidor. Inténtalo de nuevo.');
+        setFormError('No se pudo registrar el pedido en el servidor. Verifica tus datos e inténtalo de nuevo.');
         return;
       }
       setCompletedOrder(saved);
       onOrderSuccess(saved);
 
-      // 4. Formateo y apertura de WhatsApp con el pedido oficial
-      const cleanPhone = phone.replace(/\D/g, '');
+      // 4. Formateo y apertura de WhatsApp hacia la CONSULTORA asignada (con símbolos BMP seguros sin corrupción UTF-16)
+      const assignedUser = users.find((u) => u.id === saved.consultantId);
+      const targetWp = normalizeWhatsappNumber(
+        saved.consultantPhone || assignedUser?.phone || defaultConsultant.phone
+      );
+      const variantBySku = new Map(
+        cart.map((c) => [c.product.code.toUpperCase(), c.variantNote || ''])
+      );
       const itemsList = saved.items
-        .map((it) => `• ${it.quantity}x ${it.productName} (${it.productCode}) - $${it.subtotal.toLocaleString('es-CO')}`)
+        .map((it) => {
+          const v = variantBySku.get(it.productCode.toUpperCase());
+          return `• ${it.quantity}x ${it.productName} (${it.productCode})${v ? ` [${v}]` : ''} - $${it.subtotal.toLocaleString('es-CO')}`;
+        })
         .join('\n');
 
-      const msg = `👑 *YANBAL PRESTIGE - AUTOPEDIDO WEB*\n🧾 *N° Factura:* ${saved.invoiceNumber}\n👤 *Cliente:* ${fullName.trim()} (${phone.trim()})\n📧 *Correo:* ${email.trim() || 'No indicado'}\n📍 *Ciudad:* ${city.trim()}${neighborhood ? ' - Barrio ' + neighborhood.trim() : ''}${address ? ' - ' + address.trim() : ''}${postalCode ? ' - CP ' + postalCode.trim() : ''}\n\n📦 *Productos Solicitados:*\n${itemsList}\n\n💰 *TOTAL ESTIMADO: $${saved.totalAmount.toLocaleString('es-CO')} COP*\n\nHola ${defaultConsultant.name}, he completado mi autopedido en el catálogo oficial. ¿Me ayudas a coordinar el pago y despacho? ✨`;
+      const msg = [
+        `★ *${BRAND_CONFIG.name} - PEDIDO ONLINE*`,
+        `▸ *N° Comprobante:* ${saved.invoiceNumber}`,
+        `▸ *Cliente:* ${fullName.trim()} (${phone.trim()})`,
+        `▸ *Correo:* ${email.trim() || 'No indicado'}`,
+        `▸ *Zona / Ciudad:* ${saved.coverageZone || city.trim()}${neighborhood ? ' - Barrio ' + neighborhood.trim() : ''}${address ? ' - ' + address.trim() : ''}${postalCode ? ' - CP ' + postalCode.trim() : ''}`,
+        '',
+        `*Productos Solicitados:*`,
+        itemsList,
+        '',
+        `*TOTAL ESTIMADO: $${saved.totalAmount.toLocaleString('es-CO')} COP*`,
+        '',
+        `Hola ${saved.consultantName || defaultConsultant.name}, completé mi pedido en ${BRAND_CONFIG.name}. ¿Me ayudas a coordinar el pago y despacho?`,
+      ].join('\n');
 
-      const targetWp = cleanPhone.length >= 10 ? cleanPhone : '573000000000';
-      const wpUrl = `https://wa.me/${targetWp}?text=${encodeURIComponent(msg)}`;
+      const wpUrl = `https://api.whatsapp.com/send?phone=${targetWp}&text=${encodeURIComponent(msg)}`;
       window.open(wpUrl, '_blank');
     } finally {
       setIsSubmitting(false);
@@ -152,9 +262,13 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
               ¡Pedido Registrado con Éxito!
             </h4>
             <p className="text-xs text-stone-600 max-w-sm mx-auto">
-              Tu orden ha sido registrada bajo la factura oficial{' '}
+              Tu orden ha sido registrada bajo el comprobante interno{' '}
               <strong className="text-orange-600 font-mono font-bold">{completedOrder.invoiceNumber}</strong> y
-              asignada a tu Consultora Yanbal Prestige.
+              asignada a tu asesora <strong>{completedOrder.consultantName}</strong>
+              {completedOrder.coverageZone ? ` (${completedOrder.coverageZone})` : ''} en {BRAND_CONFIG.name}.{' '}
+              <span className="block mt-1 text-[11px] text-amber-700">
+                Este documento es de control interno y no es válido para declaración de renta.
+              </span>
             </p>
             <button
               onClick={onClose}
@@ -164,7 +278,12 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4 text-xs">
+          <form ref={formScrollRef} onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4 text-xs">
+            {formError && (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                {formError}
+              </div>
+            )}
             {/* Honeypot perimetral */}
             <input
               type="text"
@@ -221,6 +340,27 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
                 />
               </div>
               <div>
+                <label className="block text-stone-700 font-semibold mb-1">Zona de Cobertura *</label>
+                <select
+                  required={zones.length > 0}
+                  value={coverageZone}
+                  onChange={(e) => {
+                    const selected = e.target.value;
+                    setCoverageZone(selected);
+                    const matched = zones.find((z) => z.name === selected);
+                    if (matched && !city.trim()) setCity(matched.city);
+                  }}
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:border-orange-500 focus:outline-none"
+                >
+                  <option value="">Selecciona tu zona de entrega</option>
+                  {zones.map((z) => (
+                    <option key={z.id} value={z.name}>
+                      {z.name} ({z.city})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="block text-stone-700 font-semibold mb-1">Ciudad / Municipio *</label>
                 <input
                   type="text"
@@ -274,6 +414,14 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
               </span>
             </div>
 
+            <PromoConditionBanner
+              warnings={promoWarnings}
+              actor="cliente"
+              acknowledged={promoAcknowledged}
+              onAcknowledgeChange={setPromoAcknowledged}
+              onAddMissingProduct={(prod) => addToCart(prod)}
+            />
+
             {/* Checkbox Obligatorio Ley 1581 (Habeas Data) */}
             <div className="pt-1">
               <label className="flex items-start gap-2 cursor-pointer">
@@ -295,7 +443,11 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
             {/* Botón de Confirmación con Protección Anti-Doble Clic */}
             <button
               type="submit"
-              disabled={isSubmitting || !acceptedHabeasData}
+              disabled={
+                isSubmitting ||
+                !acceptedHabeasData ||
+                (promoWarnings.length > 0 && !promoAcknowledged)
+              }
               className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
             >
               {isSubmitting ? (

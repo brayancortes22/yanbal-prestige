@@ -1,14 +1,19 @@
-import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
+import { BackgroundTasksProvider } from './context/BackgroundTasksContext';
 import { ConfigProvider } from './context/ConfigContext';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { CartDrawer } from './components/cart/CartDrawer';
+import { BackgroundTasksDock } from './components/common/BackgroundTasksDock';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { ConfirmProvider } from './components/ui/ConfirmProvider';
+import { MaintenanceOverlay } from './components/common/MaintenanceOverlay';
+import { useScrollRestoration } from './hooks/useScrollRestoration';
+import { installGlobalErrorListeners, trackRouteView } from './utils/telemetryTracker';
 
 // Vistas Públicas
 import { HomeView } from './views/HomeView';
@@ -30,9 +35,12 @@ import { ResetPasswordView } from './views/auth/ResetPasswordView';
 import { AdminDashboardView } from './views/admin/AdminDashboardView';
 import { AdminSalesView } from './views/admin/AdminSalesView';
 import { AdminCatalogView } from './views/admin/AdminCatalogView';
+import { AdminCatalogImportView } from './views/admin/AdminCatalogImportView';
 import { AdminContentCMSView } from './views/admin/AdminContentCMSView';
 import { AdminAnnouncementsView } from './views/admin/AdminAnnouncementsView';
+import { AdminMaintenanceView } from './views/admin/AdminMaintenanceView';
 import { AdminUsersView } from './views/admin/AdminUsersView';
+import { AdminUsersImportView } from './views/admin/AdminUsersImportView';
 import { AdminLeadsView } from './views/admin/AdminLeadsView';
 
 // Páginas Centralizadas de Consultora
@@ -54,10 +62,34 @@ const OWNER_ROLES = ['DIRECTORA', 'SUPER_ADMIN'] as const;
 const SALES_ROLES = ['CONSULTORA', 'LIDER_ZONA', 'DIRECTORA', 'ASISTENTE', 'SUPER_ADMIN'] as const;
 
 export const AppLayout: React.FC = () => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const location = useLocation();
+  const [searchQuery, setSearchQueryState] = useState<string>(
+    () => sessionStorage.getItem('yp_catalog_search') || ''
+  );
+
+  useEffect(() => {
+    installGlobalErrorListeners();
+  }, []);
+
+  useEffect(() => {
+    trackRouteView(location.pathname);
+  }, [location.pathname]);
+
+  const setSearchQuery = (q: string) => {
+    setSearchQueryState(q);
+    try {
+      if (q) sessionStorage.setItem('yp_catalog_search', q);
+      else sessionStorage.removeItem('yp_catalog_search');
+    } catch {
+      // Ignorar si sessionStorage está restringido
+    }
+  };
+
+  useScrollRestoration();
 
   return (
     <div className="min-h-screen flex flex-col bg-brand-cream selection:bg-orange-100 selection:text-orange-900">
+      <MaintenanceOverlay />
       <Header searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       <main className="flex-1">
@@ -84,9 +116,12 @@ export const AppLayout: React.FC = () => {
           <Route path="/admin" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminDashboardView /></ProtectedRoute>} />
           <Route path="/admin/ventas" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminSalesView /></ProtectedRoute>} />
           <Route path="/admin/catalogo" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminCatalogView /></ProtectedRoute>} />
+          <Route path="/admin/catalogo/importar" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminCatalogImportView /></ProtectedRoute>} />
           <Route path="/admin/contenido" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminContentCMSView /></ProtectedRoute>} />
           <Route path="/admin/anuncios" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminAnnouncementsView /></ProtectedRoute>} />
+          <Route path="/admin/mantenimiento" element={<ProtectedRoute allowedRoles={[...OWNER_ROLES]}><AdminMaintenanceView /></ProtectedRoute>} />
           <Route path="/admin/usuarios" element={<ProtectedRoute allowedRoles={[...OWNER_ROLES]}><AdminUsersView /></ProtectedRoute>} />
+          <Route path="/admin/usuarios/importar" element={<ProtectedRoute allowedRoles={[...OWNER_ROLES]}><AdminUsersImportView /></ProtectedRoute>} />
           <Route path="/admin/prospectos" element={<ProtectedRoute allowedRoles={[...ADMIN_ROLES]}><AdminLeadsView /></ProtectedRoute>} />
 
           {/* Portal de ventas: consultoras y líderes (el líder también vende). */}
@@ -102,6 +137,7 @@ export const AppLayout: React.FC = () => {
 
       <Footer />
       <CartDrawer />
+      <BackgroundTasksDock />
     </div>
   );
 };
@@ -114,11 +150,13 @@ export default function App() {
       <ToastProvider>
         <ConfirmProvider>
           <AuthProvider>
-            <ConfigProvider>
-              <CartProvider>
-                <AppLayout />
-              </CartProvider>
-            </ConfigProvider>
+            <BackgroundTasksProvider>
+              <ConfigProvider>
+                <CartProvider>
+                  <AppLayout />
+                </CartProvider>
+              </ConfigProvider>
+            </BackgroundTasksProvider>
           </AuthProvider>
         </ConfirmProvider>
       </ToastProvider>

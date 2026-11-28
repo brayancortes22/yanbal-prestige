@@ -14,3 +14,16 @@ public enum UserRole
     /// </summary>
     Developer = 6
 }
+
+public static class UserRoleExtensions
+{
+    public static string ToDisplayLabel(this UserRole role) => role switch
+    {
+        UserRole.Developer => "Desarrollador",
+        UserRole.Director => "Directora",
+        UserRole.Assistant => "Asistente",
+        UserRole.Leader => "Líder de Zona",
+        UserRole.Consultant => "Consultora",
+        _ => "Cliente"
+    };
+}

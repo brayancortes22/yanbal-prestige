@@ -34,7 +34,7 @@ export const NotFoundView: React.FC = () => {
 
         {/* Explicación concisa */}
         <p className="text-stone-400 text-sm sm:text-base leading-relaxed mb-8">
-          La fragancia, producto o enlace que intentas abrir no existe o ha sido reubicado en nuestro catálogo oficial Yanbal Prestige.
+          La fragancia, producto o enlace que intentas abrir no existe o ha sido reubicado en nuestro catálogo oficial Zorvela.
         </p>
 
         {/* Botones de acción con iconos oficiales de Lucide */}

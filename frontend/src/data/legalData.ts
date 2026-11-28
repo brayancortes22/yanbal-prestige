@@ -5,13 +5,13 @@ export const legalDefaults: LegalDocs = {
     tag: 'Condiciones de uso y compra',
     title: 'Términos y Condiciones',
     intro:
-      'Estos términos regulan el uso del sitio y la compra de productos a través de la red independiente Yanbal Prestige. Al navegar o comprar aceptas estas condiciones.',
+      'Estos términos regulan el uso del sitio y la compra de productos a través de la tienda independiente ZORVELA. Al navegar o comprar aceptas estas condiciones.',
     sections: [
       {
         heading: '1. Quién administra el sitio',
         body: [
-          'Este sitio es administrado por Consultoras y Directoras Independientes de Belleza Yanbal que operan bajo la marca comercial “Yanbal Prestige”. No es el sitio corporativo oficial de Yanbal International ni de Yanbal de Colombia S.A.S.',
-          'Canal de atención: contacto@yanbalprestige.com y el WhatsApp publicado en el pie de página.',
+          'Este sitio es administrado por la tienda independiente ZORVELA, dedicada a la comercialización y asesoría de productos Yanbal en Colombia. No es el sitio corporativo oficial de Yanbal International ni de Yanbal de Colombia S.A.S.',
+          'Canal de atención: contacto@zorvela.com y el WhatsApp publicado en el pie de página.',
         ],
       },
       {
@@ -23,11 +23,12 @@ export const legalDefaults: LegalDocs = {
         ],
       },
       {
-        heading: '3. Pedidos y pagos',
+        heading: '3. Pedidos, pagos y alcance fiscal',
         body: [
-          'El pedido queda registrado con una factura y asignado a una consultora. La confirmación final se realiza por WhatsApp.',
+          'El pedido queda registrado con un comprobante interno y asignado a una consultora. La confirmación final se realiza por WhatsApp.',
           'Aceptamos efectivo, transferencia, Nequi, Daviplata y tarjeta, según lo acordado con tu consultora. No almacenamos datos completos de tarjetas.',
-          'Los abonos y saldos se registran en la factura. El estado “pagado” solo se marca cuando el dinero fue recibido.',
+          'Los abonos y saldos se registran en el comprobante. El estado “pagado” solo se marca cuando el dinero fue recibido.',
+          'Los comprobantes y PDF generados en esta plataforma son documentos internos de control y seguimiento; NO constituyen Factura Electrónica de Venta ante la DIAN ni son válidos como soporte para declaración de renta o deducciones tributarias.',
         ],
       },
       {
@@ -61,8 +62,8 @@ export const legalDefaults: LegalDocs = {
       {
         heading: '1. Responsable del tratamiento',
         body: [
-          'Yanbal Prestige Team, integrado por Consultoras y Directoras Independientes, es el responsable del tratamiento de los datos recolectados en este sitio.',
-          'Canal para ejercer tus derechos: contacto@yanbalprestige.com.',
+          'Zorvela (red de Consultoras y Directoras Independientes) es el responsable del tratamiento de los datos recolectados en este sitio.',
+          'Canal para ejercer tus derechos: contacto@zorvela.com.',
         ],
       },
       {
@@ -140,7 +141,7 @@ export const legalDefaults: LegalDocs = {
     tag: 'Cambios, retracto y reembolsos',
     title: 'Política de Devoluciones y Reembolsos',
     intro:
-      'Queremos que compres con confianza. Esta política sigue la Ley 1480 de 2011 (Estatuto del Consumidor) y las condiciones de la red Yanbal Prestige.',
+      'Queremos que compres con confianza. Esta política sigue la Ley 1480 de 2011 (Estatuto del Consumidor) y las condiciones comerciales de Zorvela.',
     sections: [
       {
         heading: '1. Derecho de retracto',

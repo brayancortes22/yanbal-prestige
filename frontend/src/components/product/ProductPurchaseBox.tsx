@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Tag, Plus, Minus, ShoppingBag, MessageCircle, Truck, ShieldCheck, Check } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import type { Product } from '../../types';
+import { formatUnitPrice } from '../../utils/promoConditions';
+import { ProductVariantSelector } from './ProductVariantSelector';
 
 interface Props {
   product: Product;
@@ -10,21 +12,40 @@ interface Props {
 export const ProductPurchaseBox: React.FC<Props> = ({ product }) => {
   const { addToCart } = useCart();
   const [quantity, setQuantity] = useState(1);
+  const [variantNote, setVariantNote] = useState('');
   const [addedAnimation, setAddedAnimation] = useState(false);
 
-  const isOutOfStock = product.active === false;
+  const isOutOfStock =
+    product.active === false || (typeof product.stock === 'number' && product.stock <= 0);
+  const maxQty =
+    typeof product.stock === 'number' && product.stock > 0 ? product.stock : 99;
+  const promoText =
+    product.promoType === 'combo'
+      ? 'Combo Especial'
+      : product.promoType === 'dos_por_uno'
+        ? 'Promoción 2x1 combinable'
+        : product.promoType === 'con_obsequio'
+          ? `Incluye Obsequio${product.giftName ? `: ${product.giftName}` : ''}`
+          : product.promoType === 'compra_especial'
+            ? product.purchaseCondition?.conditionText || 'Compra Especial Condicionada de Cartilla'
+            : '';
+  const unitMeasureLabel = formatUnitPrice(
+    product.price,
+    product.netContentValue,
+    product.netContentUnit
+  );
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
     for (let i = 0; i < quantity; i++) {
-      addToCart(product);
+      addToCart(product, variantNote);
     }
     setAddedAnimation(true);
     setTimeout(() => setAddedAnimation(false), 2000);
   };
 
   const wpMsg = encodeURIComponent(
-    `Hola Directora Yuli! Me interesa comprar el producto: "${product.name}" (Código SKU: ${product.code}) por un valor de $${product.price.toLocaleString('es-CO')} COP que vi en Yanbal Prestige.`
+    `Hola Asesora Zorvela! Me interesa comprar el producto: "${product.name}" (Código SKU: ${product.code})${variantNote ? ` [${variantNote}]` : ''} por un valor de $${product.price.toLocaleString('es-CO')} COP que vi en Zorvela.`
   );
 
   return (
@@ -52,7 +73,7 @@ export const ProductPurchaseBox: React.FC<Props> = ({ product }) => {
       </div>
 
       {/* Precios */}
-      <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 flex items-baseline gap-3">
+      <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 flex flex-wrap items-baseline gap-3">
         <span className="text-2xl sm:text-3xl font-bold text-stone-900">
           ${product.price.toLocaleString('es-CO')} COP
         </span>
@@ -61,14 +82,37 @@ export const ProductPurchaseBox: React.FC<Props> = ({ product }) => {
             ${product.originalPrice.toLocaleString('es-CO')} COP
           </span>
         )}
+        {unitMeasureLabel && (
+          <span className="text-[11px] font-medium text-stone-500">
+            ({unitMeasureLabel})
+          </span>
+        )}
         <span className="ml-auto text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-          {isOutOfStock ? 'Pausado' : 'Disponible'}
+          {isOutOfStock
+            ? 'Agotado'
+            : typeof product.stock === 'number' && product.stock <= (product.minStockAlert ?? 3)
+              ? `¡Quedan ${product.stock}!`
+              : 'Disponible'}
         </span>
       </div>
+
+      {promoText && (
+        <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+          {promoText}
+          {product.campaignName ? ` · ${product.campaignName}` : ''}
+        </div>
+      )}
 
       {/* Selector de Cantidad & Botón Carrito */}
       {!isOutOfStock ? (
         <div className="space-y-3">
+          <ProductVariantSelector
+            code={product.code}
+            variants={product.variants}
+            variantSkus={product.variantSkus}
+            value={variantNote}
+            onChange={setVariantNote}
+          />
           <div className="flex items-center gap-3">
             <div className="flex items-center border border-stone-200 rounded-2xl bg-white shadow-xs p-1">
               <button
@@ -82,7 +126,7 @@ export const ProductPurchaseBox: React.FC<Props> = ({ product }) => {
               <span className="w-10 text-center font-bold text-sm text-stone-900">{quantity}</span>
               <button
                 type="button"
-                onClick={() => setQuantity((prev) => prev + 1)}
+                onClick={() => setQuantity((prev) => Math.min(prev + 1, maxQty))}
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-stone-600 hover:bg-stone-100 cursor-pointer transition-colors"
                 title="Aumentar cantidad"
               >

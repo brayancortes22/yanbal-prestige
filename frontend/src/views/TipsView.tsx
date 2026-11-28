@@ -1,15 +1,29 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Sparkles, MessageCircle } from 'lucide-react';
 import { useConfig } from '../context/ConfigContext';
 import type { TipCategory } from '../types';
 import { TipCard } from '../components/tips/TipCard';
+import { PaginationControls } from '../components/common/PaginationControls';
 
 const ALL = 'Todas' as const;
 type Filter = typeof ALL | TipCategory;
+const TIPS_PAGE_SIZE = 6;
 
 export const TipsView: React.FC = () => {
   const { tips } = useConfig();
-  const [filter, setFilter] = useState<Filter>(ALL);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filter = (searchParams.get('cat') as Filter) || ALL;
+  const currentPage = Math.max(1, Number(searchParams.get('page') || '1') || 1);
+
+  const updateParams = (nextFilter: Filter, nextPage: number, replace = true) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextFilter === ALL) next.delete('cat');
+    else next.set('cat', nextFilter);
+    if (nextPage <= 1) next.delete('page');
+    else next.set('page', String(nextPage));
+    setSearchParams(next, { replace });
+  };
 
   const activeTips = useMemo(
     () => tips.filter((tip) => tip.active).sort((a, b) => a.order - b.order),
@@ -28,6 +42,17 @@ export const TipsView: React.FC = () => {
 
   const featured = visible.find((tip) => tip.featured);
   const rest = visible.filter((tip) => tip.id !== featured?.id);
+  const totalPages = Math.max(1, Math.ceil(rest.length / TIPS_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedRest = useMemo(() => {
+    const start = (safePage - 1) * TIPS_PAGE_SIZE;
+    return rest.slice(start, start + TIPS_PAGE_SIZE);
+  }, [rest, safePage]);
+
+  const handlePageChange = (page: number) => {
+    updateParams(filter, page, false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="py-14 bg-brand-cream min-h-[70vh] animate-fadeIn">
@@ -53,7 +78,7 @@ export const TipsView: React.FC = () => {
               <button
                 key={category}
                 type="button"
-                onClick={() => setFilter(category)}
+                onClick={() => updateParams(category, 1)}
                 className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
                   isActive
                     ? 'bg-stone-900 text-white border-stone-900'
@@ -72,13 +97,24 @@ export const TipsView: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-8">
-            {featured && <TipCard tip={featured} variant="featured" />}
+            {featured && safePage === 1 && <TipCard tip={featured} variant="featured" />}
 
             {rest.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {rest.map((tip) => (
-                  <TipCard key={tip.id} tip={tip} />
-                ))}
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {paginatedRest.map((tip) => (
+                    <TipCard key={tip.id} tip={tip} />
+                  ))}
+                </div>
+
+                <PaginationControls
+                  currentPage={safePage}
+                  totalPages={totalPages}
+                  totalItems={rest.length}
+                  pageSize={TIPS_PAGE_SIZE}
+                  onPageChange={handlePageChange}
+                  itemName="consejos"
+                />
               </div>
             )}
           </div>
@@ -96,7 +132,7 @@ export const TipsView: React.FC = () => {
           </div>
           <a
             href={`https://wa.me/573000000000?text=${encodeURIComponent(
-              'Hola! Leí los tips de Yanbal Prestige y quiero una asesoría personalizada.'
+              'Hola! Leí los tips de Zorvela y quiero una asesoría personalizada.'
             )}`}
             target="_blank"
             rel="noreferrer"

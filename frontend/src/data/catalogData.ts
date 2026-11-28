@@ -1,99 +1,8 @@
 import type { Product, LineAccordionItem, EventItem, HeroSlide, DigitalCatalogConfig, VideoTipItem } from '../types';
+import { BRAND_CONFIG } from './brandConfig';
+import { c12FallbackProducts } from './c12CatalogProducts';
 
-export const productsData: Product[] = [
-  {
-    id: 'extracto-divino',
-    code: 'EXT-01',
-    name: 'Suero Óleo Reparador Extracto Divino',
-    category: 'rostro',
-    categoryLabel: 'Tratamiento Facial',
-    price: 189000,
-    originalPrice: 245000,
-    image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80',
-    description: 'Fórmula ultra-concentrada con Cáliz de Uvilla. Nutre profundamente, repara la barrera lipídica y devuelve firmeza al rostro.',
-    isTop: true,
-    badge: 'Top Ventas',
-    usageSteps: [
-      'Paso 1: Limpia tu rostro en la mañana y en la noche con gel o espuma suave.',
-      'Paso 2: Aplica de 2 a 3 gotas en pómulos, frente y cuello.',
-      'Paso 3: Realiza masajes ascendentes desde el centro hacia afuera hasta su absorción completa.'
-    ],
-    consultantTip: 'Aplica antes de tu crema hidratante y nunca olvides tu protector solar de día.',
-    active: true,
-  },
-  {
-    id: 'total-block-100',
-    code: 'SOL-01',
-    name: 'Total Block Ultraprotección SPF 100',
-    category: 'solar',
-    categoryLabel: 'Protección Solar',
-    price: 94000,
-    originalPrice: 125000,
-    image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=600&q=80',
-    description: 'Máxima protección clínica contra rayos UVB, UVA, Luz Azul e Infrarrojo con Vitamina E antioxidante.',
-    isTop: true,
-    badge: 'Recomendado Dermatólogos',
-    usageSteps: [
-      'Paso 1: Aplica generosamente 20 minutos antes de exponerte a la luz solar o pantallas.',
-      'Paso 2: Reaplica cada 2 horas o después de nadar, sudar o secarte con toalla.'
-    ],
-    consultantTip: 'La cantidad ideal para rostro y cuello es la medida de dos dedos extendidos.',
-    active: true,
-  },
-  {
-    id: 'ccori-cristal',
-    code: 'PERF-01',
-    name: 'Ccori Cristal Parfum',
-    category: 'perfumes',
-    categoryLabel: 'Perfumería Fina',
-    price: 165000,
-    originalPrice: 210000,
-    image: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=600&q=80',
-    description: 'Creación de maestros perfumistas franceses. Notas orientales florales intensas con vainilla de Madagascar y jazmín sambac.',
-    isTop: true,
-    badge: 'Edición Lujo',
-    usageSteps: [
-      'Paso 1: Rocía en puntos de pulso: muñecas, cuello y detrás del lóbulo auricular.',
-      'Paso 2: Mantén el atomizador a 15 cm de distancia para una dispersión sutil.'
-    ],
-    consultantTip: 'No frotes las muñecas entre sí; el calor altera la evolución de las notas de corazón.',
-    active: true,
-  },
-  {
-    id: 'bb-cream-mattifying',
-    code: 'MAQ-01',
-    name: 'BB Cream Matificante SPF 25',
-    category: 'maquillaje',
-    categoryLabel: 'Maquillaje Funcional',
-    price: 84000,
-    image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=600&q=80',
-    description: 'Unifica el tono, hidrata durante 24 horas y controla el brillo indeseado con acabado mate natural.',
-    usageSteps: [
-      'Paso 1: Distribuye una pequeña cantidad con las yemas de los dedos o brocha plana.',
-      'Paso 2: Difumina hacia afuera en cuello y nacimiento del cabello.'
-    ],
-    consultantTip: 'Para mayor cobertura localizada, aplica una segunda capa dando suaves toques con los dedos.',
-    active: true,
-  },
-  {
-    id: 'aretes-aurelia',
-    code: 'JOY-01',
-    name: 'Aretes Aurelia Baño Oro 24K',
-    category: 'joyeria',
-    categoryLabel: 'Joyería Fina',
-    price: 109000,
-    originalPrice: 140000,
-    image: 'https://images.unsplash.com/photo-1630019852942-f89202989a59?auto=format&fit=crop&w=600&q=80',
-    description: 'Diseño anatómico hipoalergénico con baño de oro puro de 24 quilates y cristales europeos engastados a mano.',
-    badge: 'Oro 24K',
-    usageSteps: [
-      'Paso 1: Colócalos siempre después de perfumarte o aplicar laca de cabello.',
-      'Paso 2: Límpialos periódicamente con un paño suave y seco de microfibra.'
-    ],
-    consultantTip: 'Guarda cada joya en su empaque individual para evitar rayaduras con otros metales.',
-    active: true,
-  }
-];
+export const productsData: Product[] = c12FallbackProducts;
 
 export const heroSlidesData: HeroSlide[] = [
   {
@@ -156,13 +65,15 @@ export const linesAccordionData: LineAccordionItem[] = [
 ];
 
 export const digitalCatalogData: DigitalCatalogConfig = {
-  badge: 'Campaña Actual 2026',
-  title: 'Mira Nuestro',
-  titleHighlight: 'Catálogo Digital',
-  description: 'Hojea la edición oficial con todas las promociones vigentes, lanzamientos exclusivos de temporada y kits especiales para consultoras y clientes.',
+  badge: 'Campaña C12 · 2026 (7 Nov – 4 Dic)',
+  title: 'Explora Nuestro',
+  titleHighlight: 'Catálogo Web C12',
+  description:
+    'Explora las ofertas reales de Navidad Yanbal directamente en nuestra vitrina web: filtra por categoría, elige tonos o tallas y compra en línea con asesoría personalizada.',
   coverImage: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=600&q=80',
-  specialEditionText: 'Edición Especial Belleza',
-  discountText: 'Descuentos de hasta el 40%',
+  specialEditionText: 'Navidad Yanbal C12 · Precios Especiales',
+  discountText: BRAND_CONFIG.defaultCampaign.discountText,
+  catalogPdfUrl: '',
 };
 
 export const videoTipsData: VideoTipItem[] = [

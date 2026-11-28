@@ -12,7 +12,24 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const navigate = useNavigate();
   const { addToCart } = useCart();
-  const isOutOfStock = product.active === false;
+  const stockOut = product.stock !== null && product.stock !== undefined && product.stock <= 0;
+  const isLowStock =
+    !stockOut &&
+    product.stock !== null &&
+    product.stock !== undefined &&
+    product.stock <= (product.minStockAlert ?? 3);
+  const isOutOfStock = product.active === false || stockOut;
+
+  const promoLabel =
+    product.promoType === 'combo'
+      ? 'COMBO'
+      : product.promoType === 'dos_por_uno'
+        ? '2x1'
+        : product.promoType === 'con_obsequio'
+          ? '+ OBSEQUIO'
+          : product.promoType === 'compra_especial'
+            ? 'COMPRA ESPECIAL'
+            : null;
 
   const handleNavigateToPDP = () => {
     navigate(`/producto/${product.id}`);
@@ -39,11 +56,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <span className="absolute top-3 left-3 bg-amber-600/95 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
             Agotado Temporalmente
           </span>
-        ) : product.badge ? (
-          <span className="absolute top-3 left-3 bg-stone-900/90 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
-            {product.badge}
-          </span>
-        ) : null}
+        ) : (
+          <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+            {promoLabel && (
+              <span className="bg-orange-600 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+                {promoLabel}
+              </span>
+            )}
+            {product.badge && (
+              <span className="bg-stone-900/90 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+                {product.badge}
+              </span>
+            )}
+            {isLowStock && (
+              <span className="bg-rose-600/95 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+                Quedan {product.stock}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Botón Flotante Ver Ficha Completa PDP */}
         <button

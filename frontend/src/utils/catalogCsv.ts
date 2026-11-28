@@ -1,9 +1,17 @@
 import type { Product } from '../types';
+import { CATEGORY_LABEL_MAP, normalizeProductCategory } from '../data/categories';
+import { validateProductFields } from './formValidators';
 
 export interface ParsedProductRow {
   rowNumber: number;
   product?: Product;
   error?: string;
+  rawPreview?: {
+    code?: string;
+    name?: string;
+    category?: string;
+    priceText?: string;
+  };
 }
 
 export const GENERIC_PRODUCT_IMAGE =
@@ -17,13 +25,7 @@ export const applyGenericImage = (rows: ParsedProductRow[]): ParsedProductRow[] 
       : row
   );
 
-const CATEGORY_LABELS: Record<string, string> = {
-  rostro: 'Tratamiento Facial',
-  solar: 'Protección Solar',
-  perfumes: 'Perfumería Fina',
-  maquillaje: 'Maquillaje Funcional',
-  joyeria: 'Joyería Fina',
-};
+const CATEGORY_LABELS = CATEGORY_LABEL_MAP;
 
 const normalizeHeader = (value: string): string =>
   value
@@ -53,6 +55,23 @@ const HEADER_ALIASES: Record<string, string[]> = {
     'recomendacion',
   ],
   usagesteps: ['usagesteps', 'pasosdeuso', 'modouso', 'pasos', 'mododeuso'],
+  campaign: ['campana', 'temporada', 'campanaotemporada', 'campaign', 'campaignid', 'vigencia'],
+  stock: ['stock', 'stockdisponible', 'inventario', 'existencias', 'unidades'],
+  minstockalert: ['minstockalert', 'alertastockminimo', 'stockminimo', 'alertastock'],
+  promotype: ['promotype', 'tipopromocion', 'promocion', 'promo', 'ofertatipo'],
+  giftname: ['giftname', 'nombreobsequio', 'obsequio', 'regalo'],
+  giftsku: ['giftsku', 'skuobsequio', 'codigoobsequio', 'codobsequio'],
+  variants: ['variants', 'variantes', 'tonos', 'tallas', 'tonostallas'],
+  questions: ['questions', 'consultationquestions', 'preguntasasesoria', 'preguntas', 'checklist'],
+  brandline: ['brandline', 'lineamarcainterna', 'marcainterna', 'coleccion', 'linea'],
+  netcontent: ['netcontent', 'netcontentvalue', 'contenidoneto', 'contenido', 'gramaje'],
+  netunit: ['netunit', 'netcontentunit', 'unidadmedida', 'unidad', 'medida'],
+  catalogpage: ['catalogpage', 'paginacartilla', 'pagina', 'pag'],
+  capprice: ['capprice', 'capitalizationprice', 'pcapitalizacion', 'preciocapitalizacion', 'capitalizacion'],
+  variantskus: ['variantskus', 'variantesconsku', 'variantessku'],
+  condition: ['condition', 'purchasecondition', 'condicioncomborequisito', 'condicion', 'requisito'],
+  ageclinical: ['ageclinical', 'advertenciaclinicaedad', 'advertencia', 'edad'],
+  specs: ['specs', 'categoryspecs', 'especificacionescategoria', 'ficha'],
 };
 
 /** Acepta 145000, 145.000, 145,000 y 145,50 (formatos de Excel ES/EN). */
@@ -77,14 +96,7 @@ const parseMoney = (raw: string): number => {
   return Number(clean.replace(/,/g, ''));
 };
 
-const normalizeCategory = (value: string): Product['category'] => {
-  const clean = normalizeHeader(value);
-  if (clean.includes('solar') || clean.includes('proteccion')) return 'solar';
-  if (clean.includes('perfum') || clean.includes('fragancia')) return 'perfumes';
-  if (clean.includes('maquill') || clean.includes('makeup')) return 'maquillaje';
-  if (clean.includes('joy') || clean.includes('bisut')) return 'joyeria';
-  return 'rostro';
-};
+const normalizeCategory = (value: string): Product['category'] => normalizeProductCategory(value);
 
 /**
  * Parser CSV real: soporta comas o punto y coma (Excel en español),
@@ -190,20 +202,37 @@ export const parseCatalogRows = (rows: string[][]): ParsedProductRow[] => {
     const originalPrice = originalPriceRaw ? parseMoney(originalPriceRaw) : undefined;
 
     const rowNumber = i + 1;
+    const rawPreview = {
+      code: code || undefined,
+      name: name || undefined,
+      category: get('category') || undefined,
+      priceText: Number.isFinite(price) ? `$${price.toLocaleString('es-CO')}` : get('price') || undefined,
+    };
     if (!code) {
-      parsed.push({ rowNumber, error: 'Falta el código SKU.' });
+      parsed.push({ rowNumber, error: 'Falta el código SKU.', rawPreview });
       continue;
     }
     if (seenCodes.has(code)) {
-      parsed.push({ rowNumber, error: `El SKU ${code} está repetido en el archivo.` });
+      parsed.push({ rowNumber, error: `El SKU ${code} está repetido en el archivo.`, rawPreview });
       continue;
     }
-    if (!name) {
-      parsed.push({ rowNumber, error: 'Falta el nombre del producto.' });
-      continue;
-    }
-    if (!Number.isFinite(price) || price <= 0) {
-      parsed.push({ rowNumber, error: 'El precio debe ser un número mayor a cero.' });
+
+    const capPriceRawEarly = get('capprice');
+    const capPriceEarly = capPriceRawEarly ? parseMoney(capPriceRawEarly) : null;
+    const rawPromoEarly = get('promotype').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const isGiftPromoEarly = rawPromoEarly.includes('obsequio') || rawPromoEarly.includes('regalo');
+    const rowValidationErrors = validateProductFields({
+      code,
+      name,
+      price,
+      originalPrice: originalPriceRaw ? originalPrice : null,
+      capitalizationPrice: capPriceEarly,
+      promoType: isGiftPromoEarly ? 'con_obsequio' : 'ninguna',
+      giftName: get('giftname'),
+      image: get('image'),
+    });
+    if (rowValidationErrors.length > 0) {
+      parsed.push({ rowNumber, error: rowValidationErrors[0], rawPreview });
       continue;
     }
 
@@ -213,6 +242,74 @@ export const parseCatalogRows = (rows: string[][]): ParsedProductRow[] => {
       .split('|')
       .map((step) => step.trim())
       .filter(Boolean);
+
+    const campaignRaw = get('campaign');
+    const isPermanent = !campaignRaw || campaignRaw.toLowerCase().includes('permanente') || campaignRaw.toLowerCase().includes('todo el ano') || campaignRaw.toLowerCase().includes('todo el año');
+    const stockRaw = get('stock');
+    const stockVal = stockRaw ? Number(stockRaw.replace(/[^\d]/g, '')) : undefined;
+    const minAlertRaw = get('minstockalert');
+    const minStockAlert = minAlertRaw ? Math.max(0, Number(minAlertRaw.replace(/[^\d]/g, '')) || 3) : 3;
+
+    const rawPromo = get('promotype').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const promoType = rawPromo.includes('compra') || rawPromo.includes('especial')
+      ? 'compra_especial'
+      : rawPromo.includes('combo')
+        ? 'combo'
+        : rawPromo.includes('2x1') || rawPromo.includes('dos')
+          ? 'dos_por_uno'
+          : rawPromo.includes('obsequio') || rawPromo.includes('regalo')
+            ? 'con_obsequio'
+            : rawPromo.includes('descuento') || (originalPrice && Number.isFinite(originalPrice) && originalPrice > price)
+              ? 'descuento'
+              : 'ninguna';
+
+    const variants = get('variants').split('|').map((v) => v.trim()).filter(Boolean);
+    const consultationQuestions = get('questions').split('|').map((v) => v.trim()).filter(Boolean);
+
+    const netValRaw = get('netcontent').replace(',', '.');
+    const netContentValue = netValRaw ? Number(netValRaw.replace(/[^\d.]/g, '')) : undefined;
+    const capPriceRaw = get('capprice');
+    const capitalizationPrice = capPriceRaw ? parseMoney(capPriceRaw) : undefined;
+    const pageRaw = get('catalogpage');
+    const catalogPage = pageRaw ? Math.max(1, Number(pageRaw.replace(/[^\d]/g, '')) || 0) : undefined;
+
+    const variantSkus = get('variantskus')
+      .split('|')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+      .map((entry) => {
+        const [labelPart, skuPart, subtonePart] = entry.split(':').map((s) => s.trim());
+        return {
+          label: labelPart,
+          sku: skuPart ? skuPart.toUpperCase() : undefined,
+          subtone: subtonePart || undefined,
+        };
+      });
+
+    const condRaw = get('condition');
+    const ageClinicalRaw = get('ageclinical');
+    const condSkuMatch = condRaw.match(/(?:REQ\s*SKU|SKU)\s*[:=\s]+\s*([A-Z0-9-]+)/i);
+    const minQtyMatch = condRaw.match(/(?:MIN\s*QTY|MINIMO|MÍNIMO)\s*[:=\s]+\s*(\d+)/i);
+    const hasCond = Boolean(condRaw || ageClinicalRaw);
+    const purchaseCondition = hasCond
+      ? {
+          requiresSku: condSkuMatch ? condSkuMatch[1].toUpperCase() : undefined,
+          requiresMinQty: minQtyMatch ? Number(minQtyMatch[1]) : undefined,
+          conditionText: condRaw || undefined,
+          ageWarning: ageClinicalRaw || undefined,
+        }
+      : null;
+
+    const specsRaw = get('specs');
+    const parsedSpecs: Record<string, string> = {};
+    specsRaw
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((pair) => {
+        const [k, ...rest] = pair.split(':');
+        if (k && rest.length > 0) parsedSpecs[k.trim()] = rest.join(':').trim();
+      });
 
     parsed.push({
       rowNumber,
@@ -239,6 +336,38 @@ export const parseCatalogRows = (rows: string[][]): ParsedProductRow[] => {
         consultantTip:
           get('consultanttip') || 'Uso diario recomendado por consultora experta.',
         active: true,
+        isPermanent,
+        campaignId: isPermanent ? null : campaignRaw.toUpperCase(),
+        stock: Number.isFinite(stockVal) ? stockVal : null,
+        minStockAlert,
+        promoType,
+        giftName: get('giftname') || null,
+        giftSku: get('giftsku') ? get('giftsku').toUpperCase() : null,
+        variants: variantSkus.length > 0 ? variantSkus.map((v) => (v.sku ? `${v.label} (Cód. ${v.sku})` : v.label)) : variants,
+        consultationQuestions,
+        brandLine: get('brandline') || null,
+        netContentValue: Number.isFinite(netContentValue) && (netContentValue || 0) > 0 ? netContentValue : null,
+        netContentUnit: get('netunit') ? get('netunit').toLowerCase() : null,
+        catalogPage: catalogPage && catalogPage > 0 ? catalogPage : null,
+        capitalizationPrice:
+          capitalizationPrice && Number.isFinite(capitalizationPrice) && capitalizationPrice > 0
+            ? capitalizationPrice
+            : null,
+        variantSkus,
+        purchaseCondition,
+        categorySpecs:
+          Object.keys(parsedSpecs).length > 0
+            ? {
+                concentration: parsedSpecs['Concentración'] || parsedSpecs['Concentracion'],
+                olfactoryFamily: parsedSpecs['Familia'] || parsedSpecs['Aroma'],
+                subtone: parsedSpecs['Subtono'],
+                finish: parsedSpecs['Acabado'],
+                platingMaterial: parsedSpecs['Material'] || parsedSpecs['Baño'],
+                skinOrHairType: parsedSpecs['Piel'] || parsedSpecs['Cabello'],
+                keyActives: parsedSpecs['Activos'],
+                spfSpectrum: parsedSpecs['SPF'],
+              }
+            : null,
       },
     });
   }
