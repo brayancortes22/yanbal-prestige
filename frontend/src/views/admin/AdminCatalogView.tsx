@@ -1,25 +1,34 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Plus, UploadCloud } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, Plus, UploadCloud, AlertTriangle, ScanSearch } from 'lucide-react';
 import { AdminNav } from '../../components/admin/AdminNav';
 import { ProductForm } from '../../components/admin/catalog/ProductForm';
 import { ProductTable } from '../../components/admin/catalog/ProductTable';
-import { CatalogImportModal } from '../../components/admin/CatalogImportModal';
 import { useConfig } from '../../context/ConfigContext';
+import { useBackgroundTasks } from '../../hooks/useBackgroundTasks';
+import { useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Product } from '../../types';
 
 export const AdminCatalogView: React.FC = () => {
-  const { products, saveProduct, toggleProductActive, deleteProduct, bulkAddProducts } = useConfig();
+  const navigate = useNavigate();
+  const { products, saveProduct, toggleProductActive, deleteProduct } = useConfig();
+  const { tasks, pdfDraftState, catalogImportDraft } = useBackgroundTasks();
   const { notify } = useToast();
   const confirm = useConfirm();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('todas');
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'activos' | 'pausados'>('todos');
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
+  const [categoryFilter, setCategoryFilter] = useQueryParamState('cat', 'todas');
+  const [statusFilter, setStatusFilter] = useQueryParamState<'todos' | 'activos' | 'pausados'>('status', 'todos');
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isImportOpen, setIsImportOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [suggestedCode, setSuggestedCode] = useState('REF-0000');
+
+  const isPdfScanning = Boolean(
+    pdfDraftState?.scanning || tasks.some((t) => t.kind === 'pdf_scan' && t.status === 'running')
+  );
+  const pdfDraftCount = pdfDraftState?.drafts.length ?? 0;
+  const excelDraftCount = catalogImportDraft?.rows.length ?? 0;
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -94,7 +103,7 @@ export const AdminCatalogView: React.FC = () => {
     <div className="bg-brand-cream min-h-[85vh] animate-fadeIn">
       <AdminNav />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
         <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <span className="text-[10px] font-bold tracking-widest uppercase text-orange-600 block">
@@ -108,14 +117,32 @@ export const AdminCatalogView: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start md:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
             <button
               type="button"
-              onClick={() => setIsImportOpen(true)}
+              onClick={() => navigate('/admin/catalogo/importar?modo=pdf')}
+              className="px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            >
+              <ScanSearch className="w-4 h-4 text-amber-700" />
+              <span>{isPdfScanning ? 'Escaneando PDF...' : 'Escáner PDF'}</span>
+              {pdfDraftCount > 0 && !isPdfScanning && (
+                <span className="rounded-full bg-amber-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {pdfDraftCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/catalogo/importar?modo=excel')}
               className="px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
             >
               <UploadCloud className="w-4 h-4 text-orange-600" />
-              <span>Importar Catálogo CSV</span>
+              <span>Importar Excel / CSV</span>
+              {excelDraftCount > 0 && (
+                <span className="rounded-full bg-orange-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {excelDraftCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -140,6 +167,22 @@ export const AdminCatalogView: React.FC = () => {
           />
         )}
 
+        {products.some(
+          (p) =>
+            p.active &&
+            typeof p.stock === 'number' &&
+            p.stock <= (p.minStockAlert ?? 3)
+        ) && (
+          <div className="p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-xs text-amber-900 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Alerta de Inventario:</strong>{' '}
+              {products.filter((p) => p.active && typeof p.stock === 'number' && p.stock <= 0).length} referencia(s) agotada(s) y{' '}
+              {products.filter((p) => p.active && typeof p.stock === 'number' && p.stock > 0 && p.stock <= (p.minStockAlert ?? 3)).length} con stock bajo.
+            </span>
+          </div>
+        )}
+
         <div className="bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs flex flex-col md:flex-row gap-3 items-center justify-between">
           <div className="relative w-full md:w-72">
             <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
@@ -162,8 +205,11 @@ export const AdminCatalogView: React.FC = () => {
               <option value="rostro">Tratamiento Facial</option>
               <option value="solar">Protección Solar</option>
               <option value="perfumes">Perfumería Fina</option>
-              <option value="maquillaje">Maquillaje Funcional</option>
+              <option value="maquillaje">Maquillaje</option>
               <option value="joyeria">Joyería Fina</option>
+              <option value="cuidado">Cuidado Personal</option>
+              <option value="hombre">Mundo Hombre</option>
+              <option value="ninos">Bebés & Niños</option>
             </select>
 
             <select
@@ -187,12 +233,6 @@ export const AdminCatalogView: React.FC = () => {
           onDelete={handleDelete}
         />
       </div>
-
-      <CatalogImportModal
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        onImport={bulkAddProducts}
-      />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import { PaginationControls } from '../../components/common/PaginationControls';
 import { useConfig } from '../../context/ConfigContext';
 import { useIdleTimer } from '../../hooks/useIdleTimer';
 import { useAuth } from '../../context/AuthContext';
+import { useQueryPageState, useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Order } from '../../types';
@@ -19,10 +20,10 @@ export const AdminSalesView: React.FC = () => {
   const { logout } = useAuth();
   const { notify } = useToast();
   const confirm = useConfirm();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [paymentFilter, setPaymentFilter] = useState('todos');
-  const [deliveryFilter, setDeliveryFilter] = useState('todos');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
+  const [paymentFilter, setPaymentFilter] = useQueryParamState('pay', 'todos');
+  const [deliveryFilter, setDeliveryFilter] = useQueryParamState('del', 'todos');
+  const [currentPage, setCurrentPage] = useQueryPageState('page');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
 
@@ -92,7 +93,7 @@ export const AdminSalesView: React.FC = () => {
     <div className="bg-brand-cream min-h-[85vh] animate-fadeIn">
       <AdminNav />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
         <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <span className="text-[10px] font-bold tracking-widest uppercase text-orange-600 block">
@@ -106,7 +107,7 @@ export const AdminSalesView: React.FC = () => {
             </p>
           </div>
           <span className="px-3 py-1.5 rounded-xl bg-orange-50 text-orange-700 text-xs font-semibold border border-orange-200 self-start sm:self-auto">
-            {filteredOrders.length} Órdenes
+            {filteredOrders.length} {filteredOrders.length === 1 ? 'Orden' : 'Órdenes'}
           </span>
         </div>
 

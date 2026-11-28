@@ -86,6 +86,18 @@ export const CmsDigitalCatalogSection: React.FC = () => {
               className="w-full p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50 font-semibold"
             />
           </div>
+          <div>
+            <label className="text-xs font-bold text-stone-800 block mb-1">
+              Referencia PDF Interna (Solo Admin · No pública)
+            </label>
+            <input
+              type="text"
+              value={form.catalogPdfUrl || ''}
+              onChange={(e) => setForm({ ...form, catalogPdfUrl: e.target.value })}
+              placeholder="Opcional: ruta interna para equipo comercial"
+              className="w-full p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50/50"
+            />
+          </div>
           <div className="sm:col-span-3">
             <label className="text-xs font-bold text-stone-800 block mb-1">Portada de la Revista</label>
             <div className="p-3 rounded-2xl border border-stone-200 bg-stone-50/40">

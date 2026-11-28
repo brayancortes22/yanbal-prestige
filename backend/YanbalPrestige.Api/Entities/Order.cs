@@ -76,6 +76,13 @@ public class Order
     [Column("notas")]
     public string? Notes { get; set; }
 
+    [Column("constancia_promos_json")]
+    public string PromoAcknowledgmentsJson { get; set; } = "[]";
+
+    [Column("zona_cobertura")]
+    [MaxLength(100)]
+    public string CoverageZone { get; set; } = string.Empty;
+
     [Column("idempotency_key")]
     [MaxLength(100)]
     public string? IdempotencyKey { get; set; }

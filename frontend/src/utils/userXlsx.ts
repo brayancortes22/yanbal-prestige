@@ -30,7 +30,7 @@ const downloadBlob = (blob: Blob, filename: string) => {
 export const downloadUserExcelWorkbook = async (availableLeaders: AppUser[] = []) => {
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Yanbal Prestige';
+  workbook.creator = 'Zorvela';
   workbook.created = new Date();
 
   // Filtrar solo líderes y directores activos

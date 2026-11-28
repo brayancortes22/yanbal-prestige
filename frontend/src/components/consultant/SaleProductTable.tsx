@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Minus, Plus, Search, ShoppingBag } from 'lucide-react';
 import type { Product } from '../../types';
 import { formatCop } from '../../utils/payments';
+import { PRODUCT_CATEGORIES } from '../../data/categories';
 
 interface SaleProductTableProps {
   products: Product[];
@@ -10,11 +11,7 @@ interface SaleProductTableProps {
 
 const categories = [
   { value: 'todas', label: 'Todas' },
-  { value: 'rostro', label: 'Rostro' },
-  { value: 'solar', label: 'Solar' },
-  { value: 'perfumes', label: 'Perfumes' },
-  { value: 'maquillaje', label: 'Maquillaje' },
-  { value: 'joyeria', label: 'Joyería' },
+  ...PRODUCT_CATEGORIES.map((c) => ({ value: c.id, label: c.shortLabel })),
 ];
 
 /**
@@ -104,8 +101,10 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
                   </td>
                 </tr>
               ) : (
-                filtered.map((product) => (
-                  <tr key={product.id} className="hover:bg-stone-50/60">
+                filtered.map((product) => {
+                  const isOut = typeof product.stock === 'number' && product.stock <= 0;
+                  return (
+                  <tr key={product.id} className={`hover:bg-stone-50/60 ${isOut ? 'opacity-60' : ''}`}>
                     <td className="px-3 py-2">
                       <img
                         src={product.image}
@@ -115,9 +114,21 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
                       />
                     </td>
                     <td className="px-3 py-2">
-                      <span className="block font-mono text-[10px] font-bold text-brand-apricot-dark">
-                        {product.code}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[10px] font-bold text-brand-apricot-dark">
+                          {product.code}
+                        </span>
+                        {product.promoType && product.promoType !== 'ninguna' && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800 uppercase">
+                            {product.promoType === 'dos_por_uno' ? '2x1' : product.promoType === 'con_obsequio' ? '+ Obsequio' : product.promoType}
+                          </span>
+                        )}
+                        {typeof product.stock === 'number' && (
+                          <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${isOut ? 'bg-rose-100 text-rose-700' : 'bg-stone-100 text-stone-600'}`}>
+                            {isOut ? 'Agotado' : `Stock: ${product.stock}`}
+                          </span>
+                        )}
+                      </div>
                       <span className="block font-semibold text-stone-900">{product.name}</span>
                       <span className="block text-[10px] text-stone-400">{product.categoryLabel}</span>
                     </td>
@@ -155,14 +166,16 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
                     <td className="px-3 py-2 text-right">
                       <button
                         type="button"
+                        disabled={isOut}
                         onClick={() => onAdd(product, quantityOf(product.id))}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-brand-espresso px-3 py-1.5 text-[10px] font-semibold text-white hover:bg-stone-800"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-brand-espresso px-3 py-1.5 text-[10px] font-semibold text-white hover:bg-stone-800 disabled:bg-stone-300 disabled:cursor-not-allowed"
                       >
-                        <ShoppingBag className="h-3 w-3" /> Agregar
+                        <ShoppingBag className="h-3 w-3" /> {isOut ? 'Sin stock' : 'Agregar'}
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

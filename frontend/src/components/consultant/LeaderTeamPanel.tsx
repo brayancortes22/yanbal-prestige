@@ -32,9 +32,10 @@ export const LeaderTeamPanel: React.FC<LeaderTeamPanelProps> = ({
   const totalSales = teamOrders.reduce((sum, order) => sum + order.totalAmount, 0);
   const totalPaid = teamOrders.reduce((sum, order) => sum + getPaidAmount(order), 0);
   const totalBalance = teamOrders.reduce((sum, order) => sum + getBalance(order), 0);
+  const webOrdersCount = teamOrders.filter((order) => order.source !== 'venta_directa').length;
 
   const metrics = [
-    { label: 'Consultoras en mi equipo', value: String(team.length), Icon: Users, tone: 'bg-brand-apricot-soft text-brand-apricot' },
+    { label: 'Consultoras en mi equipo', value: `${team.length} (${webOrdersCount} pedidos web)`, Icon: Users, tone: 'bg-brand-apricot-soft text-brand-apricot' },
     { label: 'Ventas del equipo', value: formatCop(totalSales), Icon: TrendingUp, tone: 'bg-[#FBF3D9] text-[#8A6D12]' },
     { label: 'Recaudado', value: formatCop(totalPaid), Icon: Wallet, tone: 'bg-emerald-50 text-emerald-700' },
     { label: 'Saldo por cobrar', value: formatCop(totalBalance), Icon: Wallet, tone: 'bg-stone-100 text-stone-600' },

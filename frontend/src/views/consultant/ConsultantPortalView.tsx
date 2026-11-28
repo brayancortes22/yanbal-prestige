@@ -2,6 +2,10 @@ import React from 'react';
 import { Users, ShoppingBag, TrendingUp, Award, Plus } from 'lucide-react';
 import { ConsultantNav } from '../../components/consultant/ConsultantNav';
 import { LeaderTeamPanel } from '../../components/consultant/LeaderTeamPanel';
+import { ConsultantGanamasSimulator } from '../../components/consultant/ConsultantGanamasSimulator';
+import { BRAND_CONFIG } from '../../data/brandConfig';
+import { C12_DISCOUNT_SCALES } from '../../data/c12CommercialRules';
+import { formatCop } from '../../utils/payments';
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
 
@@ -18,6 +22,11 @@ export const ConsultantPortalView: React.FC = () => {
   const team = currentUser
     ? users.filter((user) => user.leaderId === currentUser.id && user.active)
     : [];
+  const mySalesTotal = orders
+    .filter((o) => (!currentUser || o.consultantId === currentUser.id) && o.deliveryStatus !== 'cancelado' && o.paymentStatus !== 'anulada')
+    .reduce((sum, o) => sum + o.totalAmount, 0);
+  const currentScale = [...C12_DISCOUNT_SCALES].reverse().find((s) => mySalesTotal >= s.minAmount);
+  const nextScale = C12_DISCOUNT_SCALES.find((s) => mySalesTotal < s.minAmount);
 
   return (
     <div className="bg-brand-cream min-h-[85vh] animate-fadeIn">
@@ -30,7 +39,7 @@ export const ConsultantPortalView: React.FC = () => {
           <div className="absolute right-0 top-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="max-w-xl space-y-2 relative z-10">
             <span className="text-[10px] font-bold tracking-widest uppercase text-amber-400">
-              Mi Espacio Yanbal • Campaña 05
+              Mi Espacio {BRAND_CONFIG.displayName} • {BRAND_CONFIG.defaultCampaign.name}
             </span>
             <h2 className="font-editorial text-2xl sm:text-3xl font-bold">
               ¡Hola, {username || 'Carolina'}!
@@ -83,8 +92,14 @@ export const ConsultantPortalView: React.FC = () => {
             </div>
             <div>
               <span className="text-[11px] text-stone-500 block font-medium">Nivel de Descuento</span>
-              <h4 className="font-editorial text-2xl font-bold text-stone-900">30% Margen</h4>
-              <span className="text-[10px] text-stone-400">Escala a 35% con $1.2M</span>
+              <h4 className="font-editorial text-2xl font-bold text-stone-900">
+                {currentScale ? `${Math.round(currentScale.rate * 100)}% Margen` : 'Base C12'}
+              </h4>
+              <span className="text-[10px] text-stone-400">
+                {nextScale
+                  ? `Sube a ${Math.round(nextScale.rate * 100)}% con ${formatCop(nextScale.minAmount)}`
+                  : 'Escala máxima 35% alcanzada'}
+              </span>
             </div>
           </div>
         </div>
@@ -130,6 +145,8 @@ export const ConsultantPortalView: React.FC = () => {
             </a>
           </div>
         </div>
+
+        <ConsultantGanamasSimulator periodSalesTotal={mySalesTotal} />
 
         {role === 'LIDER_ZONA' && currentUser && (
           <LeaderTeamPanel

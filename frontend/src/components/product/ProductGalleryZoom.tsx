@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ZoomIn, Expand, Play } from 'lucide-react';
+import { ZoomIn, ZoomOut, Expand, Play } from 'lucide-react';
 import type { Product } from '../../types';
 import { resolveMediaList } from '../media/mediaUtils';
 import { MediaFrame } from '../media/MediaFrame';
@@ -11,25 +11,62 @@ interface Props {
 
 /**
  * Galería de la ficha de producto: miniaturas al costado izquierdo (estilo
- * Mercado Libre) para cambiar entre fotos y videos, con zoom óptico en la
- * imagen activa. En móvil las miniaturas pasan debajo de la foto.
+ * Mercado Libre) para cambiar entre fotos y videos. Soporta zoom óptico con
+ * puntero en escritorio y zoom táctil interactivo (tocar para ampliar/salir
+ * y arrastrar para explorar) en dispositivos móviles.
  */
 export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
   const items = resolveMediaList(product.media, product.image);
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoomPos, setZoomPos] = useState<{ x: number; y: number } | null>(null);
+  const [touchZoomActive, setTouchZoomActive] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const active = items[Math.min(activeIndex, items.length - 1)];
   const isImage = active?.type !== 'video';
 
-  const handleMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!isImage) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+  const clampPercent = (val: number) => Math.max(0, Math.min(100, val));
+
+  const updatePosFromClient = (clientX: number, clientY: number, el: HTMLDivElement) => {
+    const rect = el.getBoundingClientRect();
     setZoomPos({
-      x: ((event.clientX - rect.left) / rect.width) * 100,
-      y: ((event.clientY - rect.top) / rect.height) * 100,
+      x: clampPercent(((clientX - rect.left) / rect.width) * 100),
+      y: clampPercent(((clientY - rect.top) / rect.height) * 100),
     });
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isImage || event.pointerType !== 'mouse') return;
+    updatePosFromClient(event.clientX, event.clientY, event.currentTarget);
+  };
+
+  const handlePointerLeave = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && !touchZoomActive) {
+      setZoomPos(null);
+    }
+  };
+
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!isImage || !touchZoomActive || event.touches.length === 0) return;
+    const t = event.touches[0];
+    updatePosFromClient(t.clientX, t.clientY, event.currentTarget);
+  };
+
+  const handleTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (!isImage || !touchZoomActive || event.touches.length === 0) return;
+    const t = event.touches[0];
+    updatePosFromClient(t.clientX, t.clientY, event.currentTarget);
+  };
+
+  const toggleTouchZoom = () => {
+    if (!isImage) return;
+    if (touchZoomActive) {
+      setTouchZoomActive(false);
+      setZoomPos(null);
+    } else {
+      setTouchZoomActive(true);
+      setZoomPos({ x: 50, y: 50 });
+    }
   };
 
   return (
@@ -44,6 +81,7 @@ export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
               onClick={() => {
                 setActiveIndex(index);
                 setZoomPos(null);
+                setTouchZoomActive(false);
               }}
               className={`relative shrink-0 w-16 h-16 sm:w-full sm:h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
                 index === activeIndex
@@ -71,8 +109,11 @@ export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
 
       <div className="order-1 flex-1 space-y-4 sm:order-2">
         <div
-          onMouseMove={handleMouseMove}
-          onMouseLeave={() => setZoomPos(null)}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          style={{ touchAction: touchZoomActive ? 'none' : 'pan-y' }}
           className={`relative aspect-square w-full rounded-3xl overflow-hidden bg-white border border-stone-200/80 shadow-sm select-none group ${
             isImage ? 'cursor-crosshair' : ''
           }`}
@@ -104,22 +145,52 @@ export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
             </span>
           )}
 
-          {items.length > 1 && (
+          {/* Botón Zoom táctil para móvil/tablet */}
+          {isImage && (
             <button
               type="button"
-              onClick={() => setViewerIndex(activeIndex)}
-              className="absolute bottom-4 right-4 z-10 p-2 rounded-xl bg-white/90 hover:bg-white text-stone-800 shadow-sm cursor-pointer"
-              aria-label="Ver galería completa"
+              onClick={toggleTouchZoom}
+              className={`sm:hidden absolute bottom-4 right-14 z-10 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-semibold backdrop-blur-md shadow-sm border transition-colors cursor-pointer ${
+                touchZoomActive
+                  ? 'bg-orange-600 text-white border-orange-600'
+                  : 'bg-white/95 text-stone-800 border-stone-200'
+              }`}
+              aria-label={touchZoomActive ? 'Salir del zoom' : 'Activar zoom táctil'}
             >
-              <Expand className="w-4 h-4" />
+              {touchZoomActive ? (
+                <>
+                  <ZoomOut className="w-3.5 h-3.5" />
+                  <span>Salir zoom</span>
+                </>
+              ) : (
+                <>
+                  <ZoomIn className="w-3.5 h-3.5 text-orange-600" />
+                  <span>Zoom</span>
+                </>
+              )}
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setViewerIndex(activeIndex)}
+            className="absolute bottom-4 right-4 z-10 p-2 rounded-xl bg-white/95 hover:bg-white text-stone-800 shadow-sm border border-stone-200/80 cursor-pointer"
+            aria-label="Ver galería completa"
+          >
+            <Expand className="w-4 h-4" />
+          </button>
+
           {isImage && (
-            <div className="absolute bottom-4 right-16 z-10 flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 text-stone-700 text-[11px] font-semibold backdrop-blur-md shadow-sm border border-stone-100 group-hover:opacity-0 transition-opacity pointer-events-none">
+            <div className="hidden sm:flex absolute bottom-4 right-16 z-10 items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 text-stone-700 text-[11px] font-semibold backdrop-blur-md shadow-sm border border-stone-100 group-hover:opacity-0 transition-opacity pointer-events-none">
               <ZoomIn className="w-3.5 h-3.5 text-orange-600" />
               <span>Pasa el cursor para zoom</span>
             </div>
+          )}
+
+          {isImage && touchZoomActive && (
+            <span className="sm:hidden absolute top-4 right-4 z-10 rounded-full bg-stone-900/85 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
+              Desliza el dedo para mover
+            </span>
           )}
 
           {items.length > 1 && (

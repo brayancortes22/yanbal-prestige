@@ -54,10 +54,21 @@ public class AuthResponseDto
 public class UserDto
 {
     public string Id { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "El nombre completo es obligatorio.")]
+    [StringLength(150, MinimumLength = 3, ErrorMessage = "El nombre debe tener entre 3 y 150 caracteres.")]
     public string FullName { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "El correo electrónico es obligatorio.")]
+    [EmailAddress(ErrorMessage = "Formato de correo electrónico no válido.")]
+    [MaxLength(150)]
     public string Email { get; set; } = string.Empty;
+
     public UserRole Role { get; set; }
+
+    [MaxLength(30)]
     public string Phone { get; set; } = string.Empty;
+
     public bool IsActive { get; set; }
 
     [MaxLength(30)]

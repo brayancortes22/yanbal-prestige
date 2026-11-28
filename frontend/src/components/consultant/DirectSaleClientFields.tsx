@@ -107,6 +107,11 @@ export const DirectSaleClientFields: React.FC<DirectSaleClientFieldsProps> = ({
                   .filter(Boolean)
                   .join(' · ') || 'Sin dirección registrada'}
               </p>
+              {selectedClient.allergies && (
+                <p className="mt-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 border border-rose-200">
+                  Alerta alergias: {selectedClient.allergies}
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using YanbalPrestige.Api.Common.Security;
 using YanbalPrestige.Api.Data;
+using YanbalPrestige.Api.Middleware;
 using YanbalPrestige.Api.Services.Background;
 using YanbalPrestige.Api.Services.Implementations;
 using YanbalPrestige.Api.Services.Interfaces;
@@ -49,11 +50,15 @@ builder.Services.AddScoped<ICmsService, CmsService>();
 builder.Services.AddScoped<IMediaStorageService, MediaStorageService>();
 builder.Services.AddScoped<ITipService, TipService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddScoped<ITelemetryService, TelemetryService>();
+builder.Services.AddHttpClient<IAiCatalogExtractorService, AiCatalogExtractorService>();
+builder.Services.AddSingleton<IMaintenanceService, MaintenanceService>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
 
-// 3. Servicio en Segundo Plano: Backups Automáticos y Purga (Regla 8 y 19)
+// 3. Servicio en Segundo Plano: Backups Automáticos, Expiración de Campañas y Purga (Regla 8 y 19)
 builder.Services.AddHostedService<DatabaseBackupWorker>();
 builder.Services.AddHostedService<MediaCleanupWorker>();
+builder.Services.AddHostedService<CampaignLifecycleWorker>();
 
 // 4. Blindaje Anti-Bots Cloudflare Turnstile Invisible (Regla 8)
 builder.Services.Configure<TurnstileSettings>(builder.Configuration.GetSection(TurnstileSettings.SectionName));
@@ -126,6 +131,16 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:UploadPermitLimit") ?? 500,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
+    options.AddPolicy("TelemetryLimiter", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = builder.Configuration.GetValue<int?>("RateLimiting:TelemetryPermitLimit") ?? 180,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -269,6 +284,7 @@ app.UseCors("AllowFrontend");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<MaintenanceModeMiddleware>();
 app.UseOutputCache();
 app.MapControllers();
 

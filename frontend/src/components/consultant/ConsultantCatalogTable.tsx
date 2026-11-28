@@ -25,7 +25,7 @@ export const ConsultantCatalogTable: React.FC<ConsultantCatalogTableProps> = ({
             <th className="py-3 px-4">Producto</th>
             <th className="py-3 px-4">Código SKU</th>
             <th className="py-3 px-4">Categoría</th>
-            <th className="py-3 px-4 text-right">Precio Oficial</th>
+            <th className="py-3 px-4 text-right">Precio & Tu Ganancia</th>
             <th className="py-3 px-4">Tip de Asesoría</th>
             <th className="py-3 px-4 text-center">Cotizar</th>
           </tr>
@@ -93,6 +93,23 @@ export const ConsultantCatalogTable: React.FC<ConsultantCatalogTableProps> = ({
                         ${product.originalPrice.toLocaleString('es-CO')}
                       </span>
                     )}
+                    {(() => {
+                      const baseCost = product.capitalizationPrice ?? product.price;
+                      const gain25 = Math.max(0, Math.round(product.price - baseCost * 0.75));
+                      const gain35 = Math.max(0, Math.round(product.price - baseCost * 0.65));
+                      return (
+                        <span
+                          className="mt-0.5 inline-block rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"
+                          title={
+                            product.capitalizationPrice
+                              ? `P. Capitalización Entrenos: $${product.capitalizationPrice.toLocaleString('es-CO')}`
+                              : 'Escala comercial del 25% al 35%'
+                          }
+                        >
+                          Ganas ${gain25.toLocaleString('es-CO')} – ${gain35.toLocaleString('es-CO')}
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="py-3 px-4 max-w-xs">
                     {product.consultantTip ? (

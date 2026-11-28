@@ -5,7 +5,9 @@ import { ConsultantNav } from '../../components/consultant/ConsultantNav';
 import { DirectSaleClientFields } from '../../components/consultant/DirectSaleClientFields';
 import { DirectSalePaymentFields } from '../../components/consultant/DirectSalePaymentFields';
 import { SaleProductTable } from '../../components/consultant/SaleProductTable';
+import { SaleAdvisorPanel } from '../../components/consultant/SaleAdvisorPanel';
 import { SaleCartTable } from '../../components/consultant/SaleCartTable';
+import { PromoConditionBanner } from '../../components/cart/PromoConditionBanner';
 import { PrivacyModal } from '../../components/common/PrivacyModal';
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +15,11 @@ import { useToast } from '../../components/ui/ToastProvider';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { Order, OrderItem, PaymentMethod, PaymentRecord, PaymentStatus, Product } from '../../types';
 import { derivePaymentStatus, formatCop } from '../../utils/payments';
+import {
+  buildPromoAcknowledgmentRecords,
+  evaluatePromoConditions,
+  formatConstanciaNote,
+} from '../../utils/promoConditions';
 
 const nextInvoiceNumber = (orders: Order[]): string => {
   const year = new Date().getFullYear();
@@ -30,6 +37,35 @@ const nextInvoiceNumber = (orders: Order[]): string => {
  * el catálogo se ve como tabla con foto, el carrito también, y el resumen
  * queda fijo al costado en escritorio.
  */
+const NEW_SALE_DRAFT_KEY = 'yp_new_sale_draft';
+
+interface NewSaleDraft {
+  clientMode: 'crm' | 'nuevo';
+  selectedClientId: string;
+  clientName: string;
+  clientPhone: string;
+  clientEmail: string;
+  clientDocumentId: string;
+  clientCity: string;
+  clientNeighborhood: string;
+  clientAddress: string;
+  clientPostalCode: string;
+  cartItems: OrderItem[];
+  paymentStatus: PaymentStatus;
+  depositAmount: string;
+  paymentMethod: PaymentMethod;
+  paymentNote: string;
+}
+
+const readNewSaleDraft = (): Partial<NewSaleDraft> => {
+  try {
+    const raw = sessionStorage.getItem(NEW_SALE_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as Partial<NewSaleDraft>) : {};
+  } catch {
+    return {};
+  }
+};
+
 export const NewSaleView: React.FC = () => {
   const { products, clients, orders, users, saveOrder } = useConfig();
   const { email, username, role } = useAuth();
@@ -58,27 +94,76 @@ export const NewSaleView: React.FC = () => {
     return clients.filter((client) => client.consultantId === consultantId);
   }, [clients, users, role, currentUser, consultantId]);
 
+  const initialDraft = useMemo(() => readNewSaleDraft(), []);
+
   const [clientMode, setClientMode] = useState<'crm' | 'nuevo'>(
-    myClients.length > 0 ? 'crm' : 'nuevo'
+    initialDraft.clientMode ?? (myClients.length > 0 ? 'crm' : 'nuevo')
   );
-  const [selectedClientId, setSelectedClientId] = useState(myClients[0]?.id || '');
-  const [clientName, setClientName] = useState('');
-  const [clientPhone, setClientPhone] = useState('');
-  const [clientEmail, setClientEmail] = useState('');
-  const [clientDocumentId, setClientDocumentId] = useState('');
-  const [clientCity, setClientCity] = useState('Bogotá D.C.');
-  const [clientNeighborhood, setClientNeighborhood] = useState('');
-  const [clientAddress, setClientAddress] = useState('');
-  const [clientPostalCode, setClientPostalCode] = useState('');
-  const [cartItems, setCartItems] = useState<OrderItem[]>([]);
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('pendiente');
-  const [depositAmount, setDepositAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('nequi');
-  const [paymentNote, setPaymentNote] = useState('');
+  const [selectedClientId, setSelectedClientId] = useState(
+    initialDraft.selectedClientId ?? (myClients[0]?.id || '')
+  );
+  const [clientName, setClientName] = useState(initialDraft.clientName ?? '');
+  const [clientPhone, setClientPhone] = useState(initialDraft.clientPhone ?? '');
+  const [clientEmail, setClientEmail] = useState(initialDraft.clientEmail ?? '');
+  const [clientDocumentId, setClientDocumentId] = useState(initialDraft.clientDocumentId ?? '');
+  const [clientCity, setClientCity] = useState(initialDraft.clientCity ?? 'Bogotá D.C.');
+  const [clientNeighborhood, setClientNeighborhood] = useState(initialDraft.clientNeighborhood ?? '');
+  const [clientAddress, setClientAddress] = useState(initialDraft.clientAddress ?? '');
+  const [clientPostalCode, setClientPostalCode] = useState(initialDraft.clientPostalCode ?? '');
+  const [cartItems, setCartItems] = useState<OrderItem[]>(initialDraft.cartItems ?? []);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(
+    initialDraft.paymentStatus ?? 'pendiente'
+  );
+  const [depositAmount, setDepositAmount] = useState(initialDraft.depositAmount ?? '');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    initialDraft.paymentMethod ?? 'nequi'
+  );
+  const [paymentNote, setPaymentNote] = useState(initialDraft.paymentNote ?? '');
   const [habeasConsent, setHabeasConsent] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [error, setError] = useState('');
-  const autoModeApplied = useRef(false);
+  const autoModeApplied = useRef(Boolean(initialDraft.clientMode || initialDraft.selectedClientId));
+
+  useEffect(() => {
+    try {
+      const draft: NewSaleDraft = {
+        clientMode,
+        selectedClientId,
+        clientName,
+        clientPhone,
+        clientEmail,
+        clientDocumentId,
+        clientCity,
+        clientNeighborhood,
+        clientAddress,
+        clientPostalCode,
+        cartItems,
+        paymentStatus,
+        depositAmount,
+        paymentMethod,
+        paymentNote,
+      };
+      sessionStorage.setItem(NEW_SALE_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // Ignora almacenamiento bloqueado o lleno.
+    }
+  }, [
+    clientMode,
+    selectedClientId,
+    clientName,
+    clientPhone,
+    clientEmail,
+    clientDocumentId,
+    clientCity,
+    clientNeighborhood,
+    clientAddress,
+    clientPostalCode,
+    cartItems,
+    paymentStatus,
+    depositAmount,
+    paymentMethod,
+    paymentNote,
+  ]);
 
   // La caché pinta primero y los clientes llegan después; cuando eso pasa,
   // abre directamente el modo CRM con la primera clienta para no obligar a
@@ -108,6 +193,21 @@ export const NewSaleView: React.FC = () => {
   }, [selectedClientId, clientMode]);
 
   const totalAmount = cartItems.reduce((sum, item) => sum + item.subtotal, 0);
+  const [promoAcknowledged, setPromoAcknowledged] = useState(false);
+
+  const promoWarnings = useMemo(
+    () =>
+      evaluatePromoConditions(
+        cartItems.map((i) => ({
+          productId: i.productId,
+          code: i.productCode,
+          name: i.productName,
+          quantity: i.quantity,
+        })),
+        products
+      ),
+    [cartItems, products]
+  );
 
   const addProduct = (product: Product, quantity: number) => {
     setError('');
@@ -179,6 +279,10 @@ export const NewSaleView: React.FC = () => {
       setError('Debes autorizar el tratamiento de datos (Ley 1581) para registrar la venta.');
       return;
     }
+    if (promoWarnings.length > 0 && !promoAcknowledged) {
+      setError('Confirma la constancia de aviso de combo/promoción antes de cerrar la venta.');
+      return;
+    }
 
     const received = paymentStatus === 'pagado' ? totalAmount : Number(depositAmount) || 0;
     if (paymentStatus === 'abono' && (received <= 0 || received >= totalAmount)) {
@@ -208,6 +312,9 @@ export const NewSaleView: React.FC = () => {
             },
           ];
 
+    const promoRecords = buildPromoAcknowledgmentRecords(promoWarnings, 'vendedora');
+    const promoNote = formatConstanciaNote(promoRecords);
+
     const order: Order = {
       id: `ord-${Date.now()}`,
       invoiceNumber: nextInvoiceNumber(orders),
@@ -227,6 +334,8 @@ export const NewSaleView: React.FC = () => {
       paymentStatus: derivePaymentStatus(totalAmount, received),
       deliveryStatus: 'preparacion',
       source: 'venta_directa',
+      promoAcknowledgments: promoRecords,
+      notes: promoNote || undefined,
       payments,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -234,6 +343,12 @@ export const NewSaleView: React.FC = () => {
 
     const saved = await saveOrder(order);
     if (!saved) return;
+
+    try {
+      sessionStorage.removeItem(NEW_SALE_DRAFT_KEY);
+    } catch {
+      // Ignora errores de almacenamiento.
+    }
 
     notify(
       `Venta ${saved.invoiceNumber} registrada por ${formatCop(totalAmount)}${
@@ -328,6 +443,14 @@ export const NewSaleView: React.FC = () => {
                 }
               />
 
+              <PromoConditionBanner
+                warnings={promoWarnings}
+                actor="vendedora"
+                acknowledged={promoAcknowledged}
+                onAcknowledgeChange={setPromoAcknowledged}
+                onAddMissingProduct={(prod) => addProduct(prod, 1)}
+              />
+
               <DirectSalePaymentFields
                 total={totalAmount}
                 status={paymentStatus}
@@ -388,7 +511,13 @@ export const NewSaleView: React.FC = () => {
             </div>
           </aside>
 
-          <div className="order-3 lg:col-span-2">
+          <div className="order-3 space-y-5 lg:col-span-2">
+            <SaleAdvisorPanel
+              selectedClient={myClients.find((c) => c.id === selectedClientId)}
+              cartItems={cartItems}
+              products={products}
+              onQuickAdd={(product) => addProduct(product, 1)}
+            />
             <SaleProductTable products={products} onAdd={addProduct} />
           </div>
         </form>

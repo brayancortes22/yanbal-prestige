@@ -4,8 +4,10 @@ import { ConsultantNav } from '../../components/consultant/ConsultantNav';
 import { ConsultantClientsTable } from '../../components/consultant/ConsultantClientsTable';
 import { ClientForm } from '../../components/consultant/ClientForm';
 import { PaginationControls } from '../../components/common/PaginationControls';
+import { isValidEmail, isValidPhone } from '../../utils/formValidators';
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
+import { useQueryPageState, useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import type { ConsultantClient } from '../../types';
@@ -35,10 +37,10 @@ export const ConsultantClientsView: React.FC = () => {
     return clients.filter((client) => client.consultantId === currentUser?.id);
   }, [clients, users, role, currentUser?.id]);
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [skinFilter, setSkinFilter] = useState('todas');
-  const [catFilter, setCatFilter] = useState('todas');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
+  const [skinFilter, setSkinFilter] = useQueryParamState('skin', 'todas');
+  const [catFilter, setCatFilter] = useQueryParamState('cat', 'todas');
+  const [currentPage, setCurrentPage] = useQueryPageState('page');
 
   // Formulario Crear / Editar
   const [isEditing, setIsEditing] = useState(false);
@@ -52,7 +54,14 @@ export const ConsultantClientsView: React.FC = () => {
   const [address, setAddress] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [skinType, setSkinType] = useState<ConsultantClient['skinType']>('Mixta');
+  const [skinSubtone, setSkinSubtone] = useState<NonNullable<ConsultantClient['skinSubtone']>>('');
+  const [hairType, setHairType] = useState('');
+  const [ringSize, setRingSize] = useState('');
   const [favoriteCategory, setFavoriteCategory] = useState<ConsultantClient['favoriteCategory']>('Tratamiento Facial');
+  const [allergies, setAllergies] = useState('');
+  const [makeupPreference, setMakeupPreference] = useState('');
+  const [fragrancePreference, setFragrancePreference] = useState('');
+  const [jewelryPreference, setJewelryPreference] = useState('');
   const [notes, setNotes] = useState('');
 
   const handleOpenCreate = () => {
@@ -66,7 +75,14 @@ export const ConsultantClientsView: React.FC = () => {
     setAddress('');
     setPostalCode('');
     setSkinType('Mixta');
+    setSkinSubtone('');
+    setHairType('');
+    setRingSize('');
     setFavoriteCategory('Tratamiento Facial');
+    setAllergies('');
+    setMakeupPreference('');
+    setFragrancePreference('');
+    setJewelryPreference('');
     setNotes('');
     setIsEditing(true);
   };
@@ -82,14 +98,32 @@ export const ConsultantClientsView: React.FC = () => {
     setAddress(c.address || '');
     setPostalCode(c.postalCode || '');
     setSkinType(c.skinType);
+    setSkinSubtone(c.skinSubtone || '');
+    setHairType(c.hairType || '');
+    setRingSize(c.ringSize || '');
     setFavoriteCategory(c.favoriteCategory);
+    setAllergies(c.allergies || '');
+    setMakeupPreference(c.makeupPreference || '');
+    setFragrancePreference(c.fragrancePreference || '');
+    setJewelryPreference(c.jewelryPreference || '');
     setNotes(c.notes);
     setIsEditing(true);
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !phone) return;
+    if (name.trim().length < 3) {
+      notify('El nombre completo de la clienta es obligatorio (mínimo 3 caracteres).', 'error');
+      return;
+    }
+    if (!isValidPhone(phone)) {
+      notify('Ingresa un celular o WhatsApp válido para la clienta (mínimo 7 dígitos).', 'error');
+      return;
+    }
+    if (clientEmail.trim() && !isValidEmail(clientEmail)) {
+      notify('El correo electrónico de la clienta no tiene un formato válido.', 'error');
+      return;
+    }
 
     if (editId) {
       const existing = clients.find((c) => c.id === editId);
@@ -105,7 +139,14 @@ export const ConsultantClientsView: React.FC = () => {
         address,
         postalCode,
         skinType,
+        skinSubtone: skinSubtone || undefined,
+        hairType: hairType || undefined,
+        ringSize: ringSize || undefined,
         favoriteCategory,
+        allergies: allergies.trim() || undefined,
+        makeupPreference: makeupPreference.trim() || undefined,
+        fragrancePreference: fragrancePreference.trim() || undefined,
+        jewelryPreference: jewelryPreference.trim() || undefined,
         notes,
         lastContactDate: existing?.lastContactDate || new Date().toISOString().split('T')[0],
       });
@@ -121,7 +162,14 @@ export const ConsultantClientsView: React.FC = () => {
         address,
         postalCode,
         skinType,
+        skinSubtone: skinSubtone || undefined,
+        hairType: hairType || undefined,
+        ringSize: ringSize || undefined,
         favoriteCategory,
+        allergies: allergies.trim() || undefined,
+        makeupPreference: makeupPreference.trim() || undefined,
+        fragrancePreference: fragrancePreference.trim() || undefined,
+        jewelryPreference: jewelryPreference.trim() || undefined,
         notes,
         lastContactDate: new Date().toISOString().split('T')[0],
       });
@@ -213,8 +261,22 @@ export const ConsultantClientsView: React.FC = () => {
             setPostalCode={setPostalCode}
             skinType={skinType}
             setSkinType={setSkinType}
+            skinSubtone={skinSubtone}
+            setSkinSubtone={setSkinSubtone}
+            hairType={hairType}
+            setHairType={setHairType}
+            ringSize={ringSize}
+            setRingSize={setRingSize}
             favoriteCategory={favoriteCategory}
             setFavoriteCategory={setFavoriteCategory}
+            allergies={allergies}
+            setAllergies={setAllergies}
+            makeupPreference={makeupPreference}
+            setMakeupPreference={setMakeupPreference}
+            fragrancePreference={fragrancePreference}
+            setFragrancePreference={setFragrancePreference}
+            jewelryPreference={jewelryPreference}
+            setJewelryPreference={setJewelryPreference}
             notes={notes}
             setNotes={setNotes}
             onSubmit={handleSave}
@@ -268,6 +330,9 @@ export const ConsultantClientsView: React.FC = () => {
               <option value="Protección Solar">Protección Solar</option>
               <option value="Maquillaje">Maquillaje</option>
               <option value="Joyería Fina">Joyería Fina</option>
+              <option value="Cuidado Personal">Cuidado Personal</option>
+              <option value="Mundo Hombre">Mundo Hombre</option>
+              <option value="Bebés & Niños">Bebés & Niños</option>
             </select>
           </div>
         </div>

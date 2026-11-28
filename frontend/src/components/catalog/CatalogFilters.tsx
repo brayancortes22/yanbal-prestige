@@ -8,6 +8,8 @@ interface CatalogFiltersProps {
   onSearchChange: (q: string) => void;
   sortBy: string;
   onSortChange: (sort: string) => void;
+  promoOnly?: boolean;
+  onTogglePromo?: () => void;
 }
 
 export const CatalogFilters: React.FC<CatalogFiltersProps> = ({
@@ -16,7 +18,9 @@ export const CatalogFilters: React.FC<CatalogFiltersProps> = ({
   searchQuery,
   onSearchChange,
   sortBy,
-  onSortChange
+  onSortChange,
+  promoOnly = false,
+  onTogglePromo,
 }) => {
   const categories = [
     { id: 'all', label: 'Todos los Productos' },
@@ -24,7 +28,10 @@ export const CatalogFilters: React.FC<CatalogFiltersProps> = ({
     { id: 'solar', label: 'Protección Solar' },
     { id: 'perfumes', label: 'Perfumería Fina' },
     { id: 'maquillaje', label: 'Maquillaje' },
-    { id: 'joyeria', label: 'Joyería Fina' }
+    { id: 'joyeria', label: 'Joyería Fina' },
+    { id: 'cuidado', label: 'Cuidado Personal' },
+    { id: 'hombre', label: 'Mundo Hombre' },
+    { id: 'ninos', label: 'Bebés & Niños' }
   ];
 
   return (
@@ -42,7 +49,20 @@ export const CatalogFilters: React.FC<CatalogFiltersProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
+          {onTogglePromo && (
+            <button
+              type="button"
+              onClick={onTogglePromo}
+              className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                promoOnly
+                  ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+                  : 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100'
+              }`}
+            >
+              {promoOnly ? '✓ Ofertas & Combos' : 'Ofertas & Combos'}
+            </button>
+          )}
           <span className="text-xs text-stone-500 font-medium">Ordenar por:</span>
           <select
             value={sortBy}

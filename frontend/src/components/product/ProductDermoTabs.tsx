@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sparkles, CheckCircle2, Lightbulb, HeartHandshake, ShieldCheck, Leaf } from 'lucide-react';
 import type { Product } from '../../types';
+import { ProductSpecsSummary } from './ProductSpecsSummary';
 
 interface Props {
   product: Product;
@@ -23,6 +24,8 @@ export const ProductDermoTabs: React.FC<Props> = ({ product }) => {
 
   return (
     <div className="space-y-6 pt-10 border-t border-stone-200/70">
+      <ProductSpecsSummary product={product} />
+
       {/* 1. Tarjetas Superiores de Fórmula Botánica y Garantía Oficial */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="p-4 sm:p-5 rounded-2xl bg-orange-50/40 border border-orange-200/60 flex items-center gap-3.5 transition-all hover:border-orange-300">

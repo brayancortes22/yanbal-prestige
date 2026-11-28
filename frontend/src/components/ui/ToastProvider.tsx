@@ -56,7 +56,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ notify }}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[120] flex w-[min(92vw,380px)] flex-col gap-2">
+      <div className="pointer-events-none fixed top-20 right-4 z-[120] flex w-[min(92vw,360px)] flex-col gap-2">
         {toasts.map((toast) => {
           const { shell, Icon } = kindStyles[toast.kind];
           return (

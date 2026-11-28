@@ -3,6 +3,8 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { ShoppingBag, Search, Menu, X, ShieldAlert } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useConfig } from '../../context/ConfigContext';
+import { BrandLogo } from './BrandLogo';
+import { CampaignCountdown } from './CampaignCountdown';
 
 interface HeaderProps {
   searchQuery: string;
@@ -29,16 +31,23 @@ export const Header: React.FC<HeaderProps> = ({ searchQuery, onSearchChange }) =
     <>
       <aside className="border-b border-stone-800 bg-stone-900 px-4 py-2 text-xs text-stone-300">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-orange-500" />
             <span className="truncate text-[11px] sm:text-xs" title={announcements.topBannerText}>
               {announcements.topBannerText}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            {(announcements.campaignCountdownActive ?? true) && (
+              <CampaignCountdown
+                endDateIso={announcements.campaignEndDate}
+                campaignName={announcements.campaignName}
+                variant="compact"
+              />
+            )}
             <Link
               to="/unete"
-              className="whitespace-nowrap text-[10px] font-semibold text-orange-400 underline underline-offset-2 transition-colors hover:text-orange-300 sm:text-[11px]"
+              className="hidden sm:inline whitespace-nowrap text-[10px] font-semibold text-orange-400 underline underline-offset-2 transition-colors hover:text-orange-300 sm:text-[11px]"
             >
               Trabaja con nosotros
             </Link>
@@ -56,18 +65,8 @@ export const Header: React.FC<HeaderProps> = ({ searchQuery, onSearchChange }) =
 
       <header className="sticky top-0 z-40 glass-surface">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 font-serif text-xl font-bold">
-              Y
-            </div>
-            <div>
-              <span className="font-editorial text-2xl font-bold tracking-tight text-stone-900 block leading-tight">
-                YANBAL <span className="text-orange-600 italic font-normal text-xl">Prestige</span>
-              </span>
-              <span className="text-[10px] tracking-widest uppercase font-semibold text-stone-500 block">
-                Comunidad de Belleza
-              </span>
-            </div>
+          <Link to="/" className="flex items-center">
+            <BrandLogo variant="light" size="md" showTagline />
           </Link>
 
           <div className="hidden xl:flex items-center relative w-64">
@@ -104,8 +103,10 @@ export const Header: React.FC<HeaderProps> = ({ searchQuery, onSearchChange }) =
 
           <div className="flex items-center gap-3">
             <button
+              type="button"
+              aria-label="Abrir carrito de compras"
               onClick={openCart}
-              className="relative p-2.5 rounded-full bg-stone-100 hover:bg-orange-50 text-stone-800 hover:text-orange-600 transition-all flex items-center gap-2 cursor-pointer"
+              className="relative min-w-[44px] min-h-[44px] px-3 py-2.5 rounded-full bg-stone-100 hover:bg-orange-50 text-stone-800 hover:text-orange-600 transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <ShoppingBag className="w-5 h-5" />
               <span className="text-xs font-bold hidden sm:inline">Carrito</span>
@@ -117,8 +118,11 @@ export const Header: React.FC<HeaderProps> = ({ searchQuery, onSearchChange }) =
             </button>
 
             <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg text-stone-700 hover:bg-stone-100 cursor-pointer"
+              className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-lg text-stone-700 hover:bg-stone-100 flex items-center justify-center cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>

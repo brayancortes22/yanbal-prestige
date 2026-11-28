@@ -7,7 +7,7 @@ namespace YanbalPrestige.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = $"{AuthRoles.Director},{AuthRoles.Assistant}")]
+[Authorize(Roles = AuthRoles.Admins)]
 public class AuditController : ControllerBase
 {
     private readonly IAuditService _auditService;

@@ -5,10 +5,11 @@ import { AdminNav } from '../../components/admin/AdminNav';
 import { UserForm } from '../../components/admin/users/UserForm';
 import { UserTable } from '../../components/admin/users/UserTable';
 import { ResetRequestsPanel } from '../../components/admin/users/ResetRequestsPanel';
-import { UserImportModal } from '../../components/admin/users/UserImportModal';
 import { PaginationControls } from '../../components/common/PaginationControls';
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
+import { useBackgroundTasks } from '../../hooks/useBackgroundTasks';
+import { useQueryPageState, useQueryParamState } from '../../hooks/usePersistedState';
 import { useToast } from '../../components/ui/ToastProvider';
 import { useConfirm } from '../../components/ui/ConfirmProvider';
 import { roleCounts, roleLabel } from '../../components/admin/users/roleConfig';
@@ -24,17 +25,19 @@ export const AdminUsersView: React.FC = () => {
     deleteUser,
     resetRequests,
     approveResetRequest,
+    zones,
   } = useConfig();
+  const { userImportDraft } = useBackgroundTasks();
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [roleFilter, setRoleFilter] = useState<string>('todos');
-  const [teamFilter, setTeamFilter] = useState<string>('todos');
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'activas' | 'inactivas'>('todos');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useQueryParamState('q', '');
+  const [roleFilter, setRoleFilter] = useQueryParamState('role', 'todos');
+  const [teamFilter, setTeamFilter] = useQueryParamState('team', 'todos');
+  const [statusFilter, setStatusFilter] = useQueryParamState<'todos' | 'activas' | 'inactivas'>('status', 'todos');
+  const [currentPage, setCurrentPage] = useQueryPageState('page');
   const [isEditing, setIsEditing] = useState(false);
-  const [isImportOpen, setIsImportOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'directorio' | 'claves'>('directorio');
+  const [activeSection, setActiveSection] = useQueryParamState<'directorio' | 'claves'>('tab', 'directorio');
+  const userDraftCount = userImportDraft?.rows.length ?? 0;
   const [editingUser, setEditingUser] = useState<AppUser | null>(null);
   const [prefill, setPrefill] = useState<Partial<AppUser> | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
@@ -100,11 +103,6 @@ export const AdminUsersView: React.FC = () => {
         ? `${user.name} se registró en la red${user.leaderId ? ' con líder asignado' : ' sin líder asignado'}.`
         : `Los datos de ${user.name} se actualizaron.`
     );
-  };
-
-  const handleImportUsers = (newUsers: AppUser[]) => {
-    newUsers.forEach((u) => saveUser(u));
-    notify(`Se importaron ${newUsers.length} usuarias exitosamente a la red.`);
   };
 
   const openCreate = () => {
@@ -173,10 +171,11 @@ export const AdminUsersView: React.FC = () => {
   };
 
   useEffect(() => {
-    const state = location.state as { fromLead?: LeadProspect } | null;
-    if (state?.fromLead && !handledLeadRef.current) {
+    const state = location.state as { fromLead?: LeadProspect; lead?: LeadProspect } | null;
+    const incomingLead = state?.fromLead || state?.lead;
+    if (incomingLead && !handledLeadRef.current) {
       handledLeadRef.current = true;
-      const lead = state.fromLead;
+      const lead = incomingLead;
       const suggestedRole: UserRole =
         lead.roleInterest === 'directora'
           ? 'LIDER_ZONA'
@@ -214,11 +213,16 @@ export const AdminUsersView: React.FC = () => {
             <button
               id="btn-import-users-csv"
               type="button"
-              onClick={() => setIsImportOpen(true)}
+              onClick={() => navigate('/admin/usuarios/importar')}
               className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-stone-700 shadow-xs hover:bg-stone-50 transition-colors"
             >
               <UploadCloud className="h-4 w-4 text-orange-600" />
               <span>Importar Excel / CSV</span>
+              {userDraftCount > 0 && (
+                <span className="rounded-full bg-orange-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {userDraftCount}
+                </span>
+              )}
             </button>
             <button
               id="btn-new-user"
@@ -233,7 +237,7 @@ export const AdminUsersView: React.FC = () => {
         </div>
 
         {/* Resumen numérico */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {[
             { label: 'Administradoras', value: counts.directoras, Icon: Crown, tone: 'text-brand-apricot-dark bg-brand-apricot-soft' },
             { label: 'Asistentes', value: counts.asistentes, Icon: ShieldCheck, tone: 'text-sky-700 bg-sky-50' },
@@ -417,12 +421,13 @@ export const AdminUsersView: React.FC = () => {
           </div>
         )}
 
-        <UserImportModal
-          isOpen={isImportOpen}
-          onClose={() => setIsImportOpen(false)}
-          onImport={handleImportUsers}
-          existingUsers={users}
-        />
+        <datalist id="zorvela-zones">
+          {zones.map((z) => (
+            <option key={z.id} value={z.name}>
+              {z.city} · {z.department}
+            </option>
+          ))}
+        </datalist>
       </div>
     </div>
   );

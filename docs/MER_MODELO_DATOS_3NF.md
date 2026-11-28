@@ -132,6 +132,7 @@ No queda ningún atributo no clave que dependa de otro atributo no clave.
 | Cliente | 3 | Catálogo y sus propios datos | Compra | No |
 | Líder de zona | 4 | Su cartera + las consultoras de su `lider_id` | Sí | Sí |
 | Asistente administrativa | 5 | Catálogo, CMS, anuncios, prospectos y ventas | No | No |
+| Desarrollador (`Developer` / `SUPER_ADMIN`) | 6 | Control técnico total: auditoría, mantenimiento, respaldos, CRM, prospectos y catálogo (`SUPPORT_EMAIL` / `SUPPORT_PASSWORD`) | No | Toda la red |
 
 Regla de negocio: el líder de zona **vende igual que una consultora** y lo único
 adicional es que tiene trabajadoras a cargo. Por eso su `lider_id` es `NULL`
@@ -233,3 +234,34 @@ hay dos rutas:
 - [x] Totales derivados y protegidos por trigger.
 - [x] PIN y contraseñas almacenados con hash.
 - [x] Índices en columnas de búsqueda y filtro (correo, fecha, estado, consultora).
+
+## 8. Extensiones 006 y 007 (Rol Developer, Campañas, Zonas, Promociones y Alertas)
+
+Migraciones acumulativas aplicadas en `database/006_support_developer_role.sql`, `database/007_campaigns_zones_promos_alerts.sql` y automatizadas en arranque por `backend/YanbalPrestige.Api/Data/SchemaMigrator.cs`:
+
+- **Rol 6 (`Developer` / `SUPER_ADMIN`):** ampliación de `chk_usuarios_rol CHECK (rol IN (1, 2, 3, 4, 5, 6))`. Solo se aprovisiona desde `SUPPORT_EMAIL` / `SUPPORT_PASSWORD` (`DbInitializer.SeedSupportAccountAsync`), bloqueando su creación o edición vía API.
+- **Nuevas tablas 3NF (`007`):**
+  - `campanas`: `id`, `codigo` (`uk_campanas_codigo`), `nombre`, `descripcion`, `fecha_inicio`, `fecha_fin`, `activa`, `desactivar_al_vencer`, `creado_en`, `actualizado_en`.
+  - `zonas_cobertura`: `id`, `nombre` (`uk_zonas_nombre`), `ciudad`, `departamento`, `activa`, `ultima_consultora_id`, `orden`.
+  - `productos_relacionados`: `id`, `producto_id` (`FK -> productos.id ON DELETE CASCADE`), `relacionado_id` (`FK -> productos.id ON DELETE CASCADE`), `motivo`, `orden`, `UNIQUE (producto_id, relacionado_id)`.
+  - `notificaciones_sistema`: `id`, `usuario_id`, `rol_destino`, `tipo`, `titulo`, `mensaje`, `referencia_id`, `ruta_destino`, `leida`, `creado_en`.
+- **Columnas aditivas aplicadas por `SchemaMigrator`:**
+  - `productos`: `campana_id`, `es_permanente`, `stock`, `stock_minimo`, `tipo_promocion`, `regalo_nombre`, `regalo_sku`, `variantes_json`, `preguntas_asesoria_json`, además de las 8 columnas de ficha técnica C12: `linea_marca`, `contenido_neto`, `unidad_medida`, `pagina_cartilla`, `precio_capitalizacion`, `condicion_compra_json`, `variantes_sku_json`, `ficha_categoria_json`.
+  - `clientes_consultora`: `alergias`, `preferencia_maquillaje`, `subtono_piel`, `tipo_cabello`, `talla_anillo` (además de preferencias de fragancia y joyería en la entidad EF).
+  - `pedidos`: `zona_cobertura`, `constancia_promos_json` (y notas ampliadas a `3000` caracteres; auditoría `CONSTANCIA_PROMO_ORDEN` en `auditoria_eventos`).
+
+### 8.1 Privacidad Comercial (Capitalización y Escalas C12)
+
+- `productos.precio_capitalizacion` almacena el valor base privado para cálculo interno de ganancia de consultoras/líderes (`25% / 30% / 35%`, `Ganamás`, `Vende y Gana`).
+- `CatalogService.ToDto(..., includePrivateMargins)` anula explícitamente `CapitalizationPrice` en todos los endpoints públicos o de rol `Client`, exponiéndolo únicamente mediante `GET /api/Catalog/products/staff` (protegido con `AuthRoles.SalesTeam`) y en `GET /api/Catalog/products/{id}` para usuarios autenticados del equipo de ventas.
+
+### 8.2 Ventana de Mantenimiento, Auditoría Enriquecida y Telemetría de Usuarios
+
+- `configuracion_mantenimiento` (fila única `id = 1`): almacena estado global de cierre (`activo`, `mensaje`, `retorno_estimado`, `actualizado_por_*`, `actualizado_en`). Solo el rol `Developer` (`SUPER_ADMIN`) puede activar/desactivar mediante `PUT /api/Maintenance/toggle`; `MaintenanceModeMiddleware` bloquea con `HTTP 503` el resto de usuarios mientras el desarrollador conserva acceso completo.
+- `auditoria_eventos` + `AuditService`: resuelve `actor_id` contra `usuarios` entregando `actorName`, `actorEmail` y `actorRole` ("Quién").
+- `registro_actividad_usuarios`: almacena navegación, descargas Excel/CSV, comprobantes/facturas, publicaciones y errores JS/API bajo minimización de datos (Ley 1581, sin contraseñas ni tokens JWT), con rate limiting (`TelemetryLimiter`) y purga automática de registros mayores a `30` días en `DatabaseBackupWorker`.
+
+### 8.3 Caché de Extracción PDF con IA y Garantía de Unicidad SKU (`pdf_ai_extraccion_cache` / `uk_productos_codigo`)
+
+- `pdf_ai_extraccion_cache`: almacena el resultado estructurado por página (`hash_pagina` `VARCHAR(64) PK`, `proveedor`, `modelo`, `numero_pagina`, `respuesta_json`, `creado_en`) para no volver a consumir cuota de proveedores LLM (`Gemini`, `Anthropic`, `OpenAI`) al re-escanear páginas idénticas.
+- `productos.codigo` (`uk_productos_codigo`): clave candidata única para códigos SKU desde `1` hasta `50` caracteres (soportando SKUs Yanbal de 1 dígito como `3, 7, 8`). En escritura manual (`POST /api/Catalog/products`), `CatalogController` protege contra sobrescrituras accidentales devolviendo `HTTP 409 Conflict` si el SKU pertenece a otro `id`; en cargues masivos (`POST /api/Catalog/products/batch`), `CatalogService.SaveProductAsync` ejecuta upsert idempotente por `Code`.

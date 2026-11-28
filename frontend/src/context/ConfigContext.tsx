@@ -19,10 +19,14 @@ import type {
   LegalDocs,
   LegalKind,
   LegalDocument,
-  SiteFooterConfig
+  SiteFooterConfig,
+  CampaignItem,
+  CoverageZoneItem,
+  SystemNotificationItem
 } from '../types';
 import { initialOrders } from '../data/ordersData';
 import { legalDefaults } from '../data/legalData';
+import { BRAND_CONFIG } from '../data/brandConfig';
 import { 
   productsData, 
   eventsData, 
@@ -37,34 +41,46 @@ import { api, isApiConfigured } from '../services/api';
 import type { ApiClient, ApiUser } from '../services/apiMappers';
 import {
   mapApiClient,
+  mapApiEventItem,
+  mapApiHeroSlide,
   mapApiOrder,
   mapApiProduct,
+  mapApiTip,
   mapApiUser,
+  mapApiVideoTip,
   toApiClient,
   toApiCreateOrder,
+  toApiEventItem,
+  toApiHeroSlide,
   toApiPayments,
   toApiProduct,
+  toApiTip,
   toApiUser,
+  toApiVideoTip,
 } from '../services/apiMappers';
 import { useAuth } from './AuthContext';
 import { useToast } from '../components/ui/ToastProvider';
+import { useBackgroundTasks } from '../hooks/useBackgroundTasks';
 
 const defaultFooter: SiteFooterConfig = {
   whatsappUrl: 'https://wa.me/573000000000',
   instagramUrl: 'https://instagram.com',
   tiktokUrl: 'https://tiktok.com',
-  contactEmail: 'contacto@yanbalprestige.com',
+  contactEmail: BRAND_CONFIG.contactEmail,
   legalNote:
-    'Este sitio web es propiedad y está administrado por Consultoras y Directoras Independientes de Belleza Yanbal. No es el sitio web corporativo oficial de Yanbal International ni de Yanbal de Colombia S.A.S. Las marcas registradas, logotipos y productos son propiedad de Yanbal International.',
+    `Este sitio web es propiedad y está administrado por ${BRAND_CONFIG.name} (${BRAND_CONFIG.tagline}). No es el sitio web corporativo oficial de Yanbal International ni de Yanbal de Colombia S.A.S. Las marcas registradas, logotipos y productos son propiedad de Yanbal International.`,
   updatedAt: new Date().toISOString(),
 };
 
 const defaultAnnouncements: AnnouncementConfig = {
-  topBannerText: 'Campaña 05 Yanbal: Envíos gratis por compras superiores a $150.000 COP y asesoría dermocosmética sin costo.',
+  topBannerText:
+    'Navidad Yanbal C12 en Zorvela: Envíos gratis por compras desde $150.000 COP en nuestra tienda oficial.',
   topBannerActive: true,
-  campaignName: 'Campaña 05 - Esencia & Cuidado',
-  campaignDiscountText: 'Hasta 35% OFF en Línea Sentiva y Fragancias Ccori',
-  whatsAppWelcomeMsg: 'Hola Directora Yuli, vi el catálogo Yanbal Prestige y deseo una asesoría personalizada.',
+  campaignName: BRAND_CONFIG.defaultCampaign.name,
+  campaignDiscountText: BRAND_CONFIG.defaultCampaign.discountText,
+  campaignEndDate: BRAND_CONFIG.defaultCampaign.endDate,
+  campaignCountdownActive: true,
+  whatsAppWelcomeMsg: `Hola ${BRAND_CONFIG.displayName}, vi el catálogo de Campaña C12 y deseo asesoría personalizada.`,
   updatedAt: new Date().toISOString(),
 };
 
@@ -274,7 +290,13 @@ interface ConfigContextType {
   saveOrder: (order: Order) => Promise<Order | null>;
   updateOrderStatus: (orderId: string, paymentStatus?: PaymentStatus, deliveryStatus?: DeliveryStatus) => void;
   assignOrder: (orderId: string, consultantId: string, consultantName: string) => void;
-  bulkAddProducts: (newProducts: Product[]) => void;
+  bulkAddProducts: (newProducts: Product[]) => Promise<number>;
+  saveProductsBatchSilent: (
+    newProducts: Product[],
+    onProgress?: (done: number, total: number) => void,
+    signal?: AbortSignal
+  ) => Promise<number>;
+  bulkAddUsers: (newUsers: AppUser[]) => Promise<{ saved: number; failed: number }>;
   legalDocs: LegalDocs;
   saveLegalDoc: (kind: LegalKind, doc: LegalDocument) => void;
   footerConfig: SiteFooterConfig;
@@ -283,6 +305,16 @@ interface ConfigContextType {
   apiMode: boolean;
   apiLoading: boolean;
   apiError: string;
+  campaigns: CampaignItem[];
+  saveCampaign: (campaign: Partial<CampaignItem>) => Promise<CampaignItem | null>;
+  expireDueCampaigns: () => Promise<void>;
+  zones: CoverageZoneItem[];
+  saveZone: (zone: Partial<CoverageZoneItem>) => Promise<CoverageZoneItem | null>;
+  notifications: SystemNotificationItem[];
+  unreadNotifications: number;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
 }
 
 const ConfigContext = createContext<ConfigContextType | undefined>(undefined);
@@ -291,6 +323,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const apiMode = isApiConfigured();
   const { token, isAuthenticated, role } = useAuth();
   const { notify } = useToast();
+  const { runTrackedJob } = useBackgroundTasks();
   const [apiLoading, setApiLoading] = useState(apiMode);
   const [apiError, setApiError] = useState('');
   const lastTokenRef = useRef<string | null>(null);
@@ -298,7 +331,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // En modo API el estado nace vacío y se hidrata desde MySQL. Los seeds
   // locales solo se usan en modo demostración explícito.
   const prefix = apiMode ? 'api_' : '';
-  const { data: announcements, updateData: setAnnouncements } = useCacheSync<AnnouncementConfig>('announcements_v2', defaultAnnouncements);
+  const { data: announcements, updateData: setAnnouncements } = useCacheSync<AnnouncementConfig>('announcements_v4', defaultAnnouncements);
   const { data: aboutContent, updateData: setAboutContent } = useCacheSync<AboutContentConfig>('about_content_v2', defaultAbout);
   const { data: joinContent, updateData: setJoinContent } = useCacheSync<JoinContentConfig>('join_content_v1', defaultJoinContent);
   const { data: products, updateData: setProducts } = useCacheSync<Product[]>(`${prefix}products_v1`, apiMode ? [] : productsData);
@@ -307,13 +340,24 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const { data: events, updateData: setEvents } = useCacheSync<EventItem[]>('events_v3', eventsData);
   const { data: heroSlides, updateData: setHeroSlides } = useCacheSync<HeroSlide[]>('hero_slides_v1', heroSlidesData);
   const { data: linesAccordion, updateData: setLinesAccordion } = useCacheSync<LineAccordionItem[]>('lines_accordion_v1', linesAccordionData);
-  const { data: digitalCatalog, updateData: setDigitalCatalog } = useCacheSync<DigitalCatalogConfig>('digital_catalog_v1', digitalCatalogData);
-  const { data: videoTips, updateData: setVideoTips } = useCacheSync<VideoTipItem[]>('video_tips_v1', videoTipsData);
+  const { data: digitalCatalog, updateData: setDigitalCatalog } = useCacheSync<DigitalCatalogConfig>('digital_catalog_v4', digitalCatalogData);
+  const { data: videoTips, updateData: setVideoTips } = useCacheSync<VideoTipItem[]>('video_tips_v2', videoTipsData);
   const { data: tips, updateData: setTips } = useCacheSync<TipItem[]>('tips_v1', tipsData);
   const { data: resetRequests, updateData: setResetRequests } = useCacheSync<PasswordResetRequest[]>('reset_requests_v3', []);
-  const { data: legalDocs, updateData: setLegalDocs } = useCacheSync<LegalDocs>('legal_docs_v1', legalDefaults);
-  const { data: footerConfig, updateData: setFooterConfig } = useCacheSync<SiteFooterConfig>('footer_config_v1', defaultFooter);
+  const { data: legalDocs, updateData: setLegalDocs } = useCacheSync<LegalDocs>('legal_docs_v3', legalDefaults);
+  const { data: footerConfig, updateData: setFooterConfig } = useCacheSync<SiteFooterConfig>('footer_config_v2', defaultFooter);
   const { data: orders, updateData: setOrders } = useCacheSync<Order[]>(`${prefix}orders_v1`, apiMode ? [] : initialOrders);
+  const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
+  const [zones, setZones] = useState<CoverageZoneItem[]>([
+    { id: 'zona-bog-norte', name: 'Zona 12 - Bogotá Norte', city: 'Bogotá D.C.', department: 'Cundinamarca', isActive: true, order: 1 },
+    { id: 'zona-bog-suba', name: 'Zona 12 - Suba', city: 'Bogotá D.C.', department: 'Cundinamarca', isActive: true, order: 2 },
+    { id: 'zona-bog-usaquen', name: 'Zona 12 - Usaquén', city: 'Bogotá D.C.', department: 'Cundinamarca', isActive: true, order: 3 },
+    { id: 'zona-med', name: 'Zona 15 - Medellín', city: 'Medellín', department: 'Antioquia', isActive: true, order: 4 },
+    { id: 'zona-env', name: 'Zona 15 - Envigado', city: 'Envigado', department: 'Antioquia', isActive: true, order: 5 },
+    { id: 'zona-nacional', name: 'Otra ciudad / Cobertura Nacional', city: 'Colombia', department: 'Nacional', isActive: true, order: 99 },
+  ]);
+  const [notifications, setNotifications] = useState<SystemNotificationItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const reportApiError = (error: unknown, fallback: string) => {
     const message = error instanceof Error ? error.message : 'Error de conexión con la API.';
@@ -332,9 +376,41 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!silent) setApiError('');
 
       try {
-        const remoteProducts = await api.getProducts();
+        const canManageAll = isAuthenticated && (role === 'DIRECTORA' || role === 'ASISTENTE' || role === 'SUPER_ADMIN');
+        const isStaff = isAuthenticated && role !== 'CLIENTE';
+        const [remoteProducts, remoteSlides, remoteEvents, remoteVideos, remoteTips, remoteCampaigns, remoteZones] =
+          await Promise.all([
+            isStaff ? api.getStaffProducts(!canManageAll) : api.getProducts(true),
+            api.getHeroSlides(),
+            api.getEvents(),
+            api.getVideoTips(),
+            canManageAll
+              ? api.getAllTips().catch(() => api.getTips())
+              : api.getTips(),
+            api.getCampaigns(false).catch(() => null),
+            api.getZones(true).catch(() => null),
+          ]);
+
         if (!cancelled && remoteProducts) {
           setProducts(remoteProducts.map(mapApiProduct));
+        }
+        if (!cancelled && remoteCampaigns) {
+          setCampaigns(remoteCampaigns);
+        }
+        if (!cancelled && remoteZones && remoteZones.length > 0) {
+          setZones(remoteZones);
+        }
+        if (!cancelled && remoteSlides && remoteSlides.length > 0) {
+          setHeroSlides(remoteSlides.map(mapApiHeroSlide));
+        }
+        if (!cancelled && remoteEvents && remoteEvents.length > 0) {
+          setEvents(remoteEvents.map(mapApiEventItem));
+        }
+        if (!cancelled && remoteVideos && remoteVideos.length > 0) {
+          setVideoTips(remoteVideos.map(mapApiVideoTip));
+        }
+        if (!cancelled && remoteTips && remoteTips.length > 0) {
+          setTips(remoteTips.map(mapApiTip).sort((a, b) => a.order - b.order));
         }
 
         if (!isAuthenticated) {
@@ -342,8 +418,20 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             setUsers([]);
             setClients([]);
             setOrders([]);
+            setNotifications([]);
+            setUnreadNotifications(0);
           }
           return;
+        }
+
+        try {
+          const notifRes = await api.getNotifications();
+          if (!cancelled) {
+            setNotifications(notifRes.items);
+            setUnreadNotifications(notifRes.unread);
+          }
+        } catch {
+          // Opcional en entornos sin tablas migradas
         }
 
         // El backend recorta la respuesta según el rol:
@@ -420,25 +508,149 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const upsertOrder = (order: Order) =>
     setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
 
-  // Carga Masiva Catálogo
-  const bulkAddProducts = (newProducts: Product[]) => {
+  // Carga Masiva Catálogo (lotes de 40 con progreso y seguimiento en segundo plano)
+  const saveProductsBatchSilent = async (
+    newProducts: Product[],
+    onProgress?: (done: number, total: number) => void,
+    signal?: AbortSignal
+  ): Promise<number> => {
+    if (newProducts.length === 0) return 0;
     if (!apiMode) {
       setProducts((prev) => {
-        const existingCodes = new Set(prev.map((p) => p.code.trim().toUpperCase()));
-        const filtered = newProducts.filter(
-          (p) => !existingCodes.has(p.code.trim().toUpperCase())
-        );
-        return [...filtered, ...prev];
+        const map = new Map(prev.map((p) => [p.code.trim().toUpperCase(), p]));
+        for (const p of newProducts) map.set(p.code.trim().toUpperCase(), p);
+        return Array.from(map.values());
       });
-      return;
+      onProgress?.(newProducts.length, newProducts.length);
+      return newProducts.length;
     }
 
-    void Promise.all(newProducts.map((product) => api.saveProduct(toApiProduct(product))))
-      .then((saved) => {
-        setProducts((prev) => [...saved.map(mapApiProduct), ...prev]);
-        notify(`${saved.length} referencias importadas desde la API.`, 'info');
-      })
-      .catch((error) => reportApiError(error, 'No se pudo importar el catálogo'));
+    const savedAll: Product[] = [];
+    for (let i = 0; i < newProducts.length; i += 40) {
+      if (signal?.aborted) throw new DOMException('Carga cancelada', 'AbortError');
+      const chunk = newProducts.slice(i, i + 40).map(toApiProduct);
+      const res = await api.saveProductBatch(chunk);
+      const mappedChunk = (res.products || []).map(mapApiProduct);
+      savedAll.push(...mappedChunk);
+      setProducts((prev) => {
+        const map = new Map(prev.map((item) => [item.id, item]));
+        for (const item of mappedChunk) map.set(item.id, item);
+        return Array.from(map.values());
+      });
+      onProgress?.(Math.min(i + chunk.length, newProducts.length), newProducts.length);
+    }
+    return savedAll.length;
+  };
+
+  const bulkAddProducts = async (newProducts: Product[]): Promise<number> => {
+    if (newProducts.length === 0) return 0;
+    const total = newProducts.length;
+    const saved = await runTrackedJob(
+      {
+        kind: 'catalog_batch_upload',
+        title: `Subiendo ${total} productos al catálogo`,
+        subtitle: `Preparando carga por lotes de ${Math.min(40, total)} referencias...`,
+        routeTarget: '/admin/catalogo',
+        totalCount: total,
+        canCancel: true,
+      },
+      async (ctrl) => {
+        const count = await saveProductsBatchSilent(
+          newProducts,
+          (done, all) => {
+            ctrl.updateProgress(
+              Math.round((done / Math.max(all, 1)) * 100),
+              `Guardando catálogo (${done}/${all} referencias)...`,
+              { processedCount: done, totalCount: all }
+            );
+          },
+          ctrl.signal
+        );
+        return {
+          summary: `${count} referencias importadas correctamente al catálogo.`,
+          status: 'completed',
+          processedCount: count,
+          result: count,
+        };
+      }
+    );
+    return saved ?? 0;
+  };
+
+  // Carga Masiva Usuarios en lotes concurrentes con reporte real de guardados/errores
+  const bulkAddUsers = async (newUsers: AppUser[]): Promise<{ saved: number; failed: number }> => {
+    if (newUsers.length === 0) return { saved: 0, failed: 0 };
+    const total = newUsers.length;
+    const outcome = await runTrackedJob(
+      {
+        kind: 'user_batch_upload',
+        title: `Importando ${total} integrantes a la red`,
+        subtitle: `Iniciando carga masiva de ${total} integrantes...`,
+        routeTarget: '/admin/usuarios',
+        totalCount: total,
+        canCancel: true,
+      },
+      async (ctrl) => {
+        if (!apiMode) {
+          setUsers((prev) => {
+            const map = new Map(prev.map((u) => [u.email.toLowerCase(), u]));
+            for (const u of newUsers) map.set(u.email.toLowerCase(), u);
+            return Array.from(map.values());
+          });
+          return {
+            summary: `${total} integrantes importados correctamente.`,
+            status: 'completed',
+            processedCount: total,
+            failedCount: 0,
+            result: { saved: total, failed: 0 },
+          };
+        }
+
+        let savedCount = 0;
+        let failedCount = 0;
+        for (let i = 0; i < newUsers.length; i += 5) {
+          if (ctrl.signal.aborted) throw new DOMException('Carga cancelada', 'AbortError');
+          const batch = newUsers.slice(i, i + 5);
+          const settled = await Promise.allSettled(
+            batch.map((u) => api.saveUser(toApiUser(u)).then(mapApiUser))
+          );
+          const batchSaved: AppUser[] = [];
+          for (const item of settled) {
+            if (item.status === 'fulfilled') {
+              savedCount++;
+              batchSaved.push(item.value);
+            } else {
+              failedCount++;
+            }
+          }
+          if (batchSaved.length > 0) {
+            setUsers((prev) => {
+              const map = new Map(prev.map((u) => [u.id, u]));
+              for (const u of batchSaved) map.set(u.id, u);
+              return Array.from(map.values());
+            });
+          }
+          const done = Math.min(i + batch.length, total);
+          ctrl.updateProgress(
+            Math.round((done / total) * 100),
+            `Registrando integrantes (${done}/${total} · ${failedCount} error)...`,
+            { processedCount: savedCount, totalCount: total, failedCount }
+          );
+        }
+
+        return {
+          summary:
+            failedCount > 0
+              ? `${savedCount} guardados · ${failedCount} no pudieron registrarse.`
+              : `${savedCount} integrantes registrados correctamente en la red.`,
+          status: 'completed',
+          processedCount: savedCount,
+          failedCount,
+          result: { saved: savedCount, failed: failedCount },
+        };
+      }
+    );
+    return outcome ?? { saved: 0, failed: 0 };
   };
 
   // CRUD Pedidos & Ventas
@@ -689,27 +901,81 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // CRUD Eventos
   const saveEvent = (ev: EventItem) => {
-    setEvents((prev) => {
-      const exists = prev.some((e) => e.id === ev.id);
-      return exists ? prev.map((e) => (e.id === ev.id ? ev : e)) : [ev, ...prev];
-    });
+    const upsertLocal = (item: EventItem) =>
+      setEvents((prev) => {
+        const exists = prev.some((e) => e.id === item.id);
+        return exists ? prev.map((e) => (e.id === item.id ? item : e)) : [item, ...prev];
+      });
+
+    if (!apiMode) {
+      upsertLocal(ev);
+      return;
+    }
+
+    void api
+      .saveEvent(toApiEventItem(ev))
+      .then((saved) => upsertLocal(mapApiEventItem(saved)))
+      .catch((error) => reportApiError(error, 'No se pudo guardar el evento'));
   };
+
   const deleteEvent = (id: string) => {
-    setEvents((prev) => prev.filter((e) => e.id !== id));
+    if (!apiMode) {
+      setEvents((prev) => prev.filter((e) => e.id !== id));
+      return;
+    }
+    void api
+      .deleteEvent(id)
+      .then(() => setEvents((prev) => prev.filter((e) => e.id !== id)))
+      .catch((error) => reportApiError(error, 'No se pudo eliminar el evento'));
   };
 
   // CRUD Hero Slides
   const saveHeroSlide = (s: HeroSlide) => {
-    setHeroSlides((prev) => {
-      const exists = prev.some((item) => item.id === s.id);
-      return exists ? prev.map((item) => (item.id === s.id ? s : item)) : [...prev, s];
-    });
+    const upsertLocal = (item: HeroSlide) =>
+      setHeroSlides((prev) => {
+        const exists = prev.some((slide) => slide.id === item.id);
+        return exists ? prev.map((slide) => (slide.id === item.id ? item : slide)) : [...prev, item];
+      });
+
+    if (!apiMode) {
+      upsertLocal(s);
+      return;
+    }
+
+    const order = Math.max(0, heroSlides.findIndex((item) => item.id === s.id));
+    void api
+      .saveHeroSlide(toApiHeroSlide(s, order))
+      .then((saved) => upsertLocal(mapApiHeroSlide(saved)))
+      .catch((error) => reportApiError(error, 'No se pudo guardar el slide'));
   };
+
   const toggleHeroSlide = (id: string) => {
-    setHeroSlides((prev) => prev.map((s) => (s.id === id ? { ...s, active: !s.active } : s)));
+    const target = heroSlides.find((s) => s.id === id);
+    if (!target) return;
+    const updated = { ...target, active: !target.active };
+    if (!apiMode) {
+      setHeroSlides((prev) => prev.map((s) => (s.id === id ? updated : s)));
+      return;
+    }
+    const order = Math.max(0, heroSlides.findIndex((s) => s.id === id));
+    void api
+      .saveHeroSlide(toApiHeroSlide(updated, order))
+      .then((saved) => {
+        const mapped = mapApiHeroSlide(saved);
+        setHeroSlides((prev) => prev.map((s) => (s.id === id ? mapped : s)));
+      })
+      .catch((error) => reportApiError(error, 'No se pudo cambiar el estado del slide'));
   };
+
   const deleteHeroSlide = (id: string) => {
-    setHeroSlides((prev) => prev.filter((s) => s.id !== id));
+    if (!apiMode) {
+      setHeroSlides((prev) => prev.filter((s) => s.id !== id));
+      return;
+    }
+    void api
+      .deleteHeroSlide(id)
+      .then(() => setHeroSlides((prev) => prev.filter((s) => s.id !== id)))
+      .catch((error) => reportApiError(error, 'No se pudo eliminar el slide'));
   };
 
   // CRUD Líneas
@@ -725,16 +991,51 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // CRUD Videos
   const saveVideoTip = (vid: VideoTipItem) => {
-    setVideoTips((prev) => {
-      const exists = prev.some((v) => v.id === vid.id);
-      return exists ? prev.map((v) => (v.id === vid.id ? vid : v)) : [...prev, vid];
-    });
+    const upsertLocal = (item: VideoTipItem) =>
+      setVideoTips((prev) => {
+        const exists = prev.some((v) => v.id === item.id);
+        return exists ? prev.map((v) => (v.id === item.id ? item : v)) : [...prev, item];
+      });
+
+    if (!apiMode) {
+      upsertLocal(vid);
+      return;
+    }
+
+    const order = Math.max(0, videoTips.findIndex((v) => v.id === vid.id));
+    void api
+      .saveVideoTip(toApiVideoTip(vid, order))
+      .then((saved) => upsertLocal(mapApiVideoTip(saved)))
+      .catch((error) => reportApiError(error, 'No se pudo guardar el video tip'));
   };
+
   const toggleVideoTip = (id: string) => {
-    setVideoTips((prev) => prev.map((v) => (v.id === id ? { ...v, active: !v.active } : v)));
+    const target = videoTips.find((v) => v.id === id);
+    if (!target) return;
+    const updated = { ...target, active: !target.active };
+    if (!apiMode) {
+      setVideoTips((prev) => prev.map((v) => (v.id === id ? updated : v)));
+      return;
+    }
+    const order = Math.max(0, videoTips.findIndex((v) => v.id === id));
+    void api
+      .saveVideoTip(toApiVideoTip(updated, order))
+      .then((saved) => {
+        const mapped = mapApiVideoTip(saved);
+        setVideoTips((prev) => prev.map((v) => (v.id === id ? mapped : v)));
+      })
+      .catch((error) => reportApiError(error, 'No se pudo cambiar el estado del video tip'));
   };
+
   const deleteVideoTip = (id: string) => {
-    setVideoTips((prev) => prev.filter((v) => v.id !== id));
+    if (!apiMode) {
+      setVideoTips((prev) => prev.filter((v) => v.id !== id));
+      return;
+    }
+    void api
+      .deleteVideoTip(id)
+      .then(() => setVideoTips((prev) => prev.filter((v) => v.id !== id)))
+      .catch((error) => reportApiError(error, 'No se pudo eliminar el video tip'));
   };
 
   // CRUD Tips & Consejos
@@ -743,17 +1044,50 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const saveTip = (tip: TipItem) => {
-    setTips((prev) => {
-      const exists = prev.some((t) => t.id === tip.id);
-      const next = exists ? prev.map((t) => (t.id === tip.id ? tip : t)) : [tip, ...prev];
-      return next.sort((a, b) => a.order - b.order);
-    });
+    const upsertLocal = (item: TipItem) =>
+      setTips((prev) => {
+        const exists = prev.some((t) => t.id === item.id);
+        const next = exists ? prev.map((t) => (t.id === item.id ? item : t)) : [item, ...prev];
+        return next.sort((a, b) => a.order - b.order);
+      });
+
+    if (!apiMode) {
+      upsertLocal(tip);
+      return;
+    }
+
+    void api
+      .saveTip(toApiTip(tip))
+      .then((saved) => upsertLocal(mapApiTip(saved)))
+      .catch((error) => reportApiError(error, 'No se pudo guardar el consejo'));
   };
+
   const toggleTip = (id: string) => {
-    setTips((prev) => prev.map((t) => (t.id === id ? { ...t, active: !t.active } : t)));
+    const target = tips.find((t) => t.id === id);
+    if (!target) return;
+    const updated = { ...target, active: !target.active, updatedAt: new Date().toISOString() };
+    if (!apiMode) {
+      setTips((prev) => prev.map((t) => (t.id === id ? updated : t)));
+      return;
+    }
+    void api
+      .saveTip(toApiTip(updated))
+      .then((saved) => {
+        const mapped = mapApiTip(saved);
+        setTips((prev) => prev.map((t) => (t.id === id ? mapped : t)));
+      })
+      .catch((error) => reportApiError(error, 'No se pudo cambiar el estado del consejo'));
   };
+
   const deleteTip = (id: string) => {
-    setTips((prev) => prev.filter((t) => t.id !== id));
+    if (!apiMode) {
+      setTips((prev) => prev.filter((t) => t.id !== id));
+      return;
+    }
+    void api
+      .deleteTip(id)
+      .then(() => setTips((prev) => prev.filter((t) => t.id !== id)))
+      .catch((error) => reportApiError(error, 'No se pudo eliminar el consejo'));
   };
 
   // Recuperación OTP
@@ -780,6 +1114,79 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setResetRequests((prev) => prev.map((r) => (r.id === reqId ? { ...r, status: 'completed' } : r)));
   };
 
+  const refreshNotifications = async () => {
+    if (!apiMode || !isAuthenticated) return;
+    try {
+      const res = await api.getNotifications();
+      setNotifications(res.items);
+      setUnreadNotifications(res.unread);
+    } catch {
+      // ignore transient errors
+    }
+  };
+
+  const markNotificationRead = async (id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    setUnreadNotifications((prev) => Math.max(0, prev - 1));
+    if (apiMode) {
+      await api.markNotificationRead(id).catch(() => undefined);
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadNotifications(0);
+    if (apiMode) {
+      await api.markAllNotificationsRead().catch(() => undefined);
+    }
+  };
+
+  const saveCampaign = async (campaign: Partial<CampaignItem>): Promise<CampaignItem | null> => {
+    if (!apiMode) return null;
+    try {
+      const saved = await api.saveCampaign(campaign);
+      setCampaigns((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
+      return saved;
+    } catch (error) {
+      reportApiError(error, 'No se pudo guardar la campaña');
+      return null;
+    }
+  };
+
+  const expireDueCampaigns = async () => {
+    if (!apiMode) return;
+    try {
+      const res = await api.expireDueCampaigns();
+      const [remoteCampaigns, remoteProducts] = await Promise.all([
+        api.getCampaigns(false),
+        api.getProducts(false),
+      ]);
+      if (remoteCampaigns) setCampaigns(remoteCampaigns);
+      if (remoteProducts) setProducts(remoteProducts.map(mapApiProduct));
+      await refreshNotifications();
+      notify(
+        res.expiredCampaigns > 0
+          ? `${res.expiredCampaigns} campaña(s) cerrada(s) y ${res.deactivatedProducts} producto(s) pausados.`
+          : 'No hay campañas vencidas pendientes.',
+        'info'
+      );
+    } catch (error) {
+      reportApiError(error, 'Error revisando vencimiento de campañas');
+    }
+  };
+
+  const saveZone = async (zone: Partial<CoverageZoneItem>): Promise<CoverageZoneItem | null> => {
+    if (!apiMode) return null;
+    try {
+      const saved = await api.saveZone(zone);
+      setZones((prev) => [...prev.filter((z) => z.id !== saved.id), saved].sort((a, b) => a.order - b.order));
+      return saved;
+    } catch (error) {
+      reportApiError(error, 'No se pudo guardar la zona');
+      return null;
+    }
+  };
+
   return (
     <ConfigContext.Provider
       value={{
@@ -796,9 +1203,12 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         videoTips, saveVideoTip, toggleVideoTip, deleteVideoTip,
         tips, saveTip, toggleTip, deleteTip,
         resetRequests, createResetRequest, approveResetRequest, completeResetPassword,
-        orders, saveOrder, updateOrderStatus, assignOrder, bulkAddProducts,
+        orders, saveOrder, updateOrderStatus, assignOrder, bulkAddProducts, saveProductsBatchSilent, bulkAddUsers,
         legalDocs, saveLegalDoc, footerConfig, setFooterConfig,
         apiMode, apiLoading, apiError,
+        campaigns, saveCampaign, expireDueCampaigns,
+        zones, saveZone,
+        notifications, unreadNotifications, markNotificationRead, markAllNotificationsRead, refreshNotifications,
       }}
     >
       {children}

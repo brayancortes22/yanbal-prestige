@@ -1,3 +1,5 @@
+import { trackActivity } from './telemetryTracker';
+
 const HEADERS = [
   'Código SKU *',
   'Nombre del producto *',
@@ -9,6 +11,23 @@ const HEADERS = [
   'Etiqueta / badge',
   'Tip para la consultora',
   'Pasos de uso (separar con |)',
+  'Campaña / Temporada',
+  'Stock disponible',
+  'Alerta stock mínimo',
+  'Tipo promoción',
+  'Nombre obsequio',
+  'SKU obsequio',
+  'Variantes (separar con |)',
+  'Preguntas asesoría (separar con |)',
+  'Línea / Marca interna',
+  'Contenido neto',
+  'Unidad medida',
+  'Página cartilla',
+  'P. Capitalización (privado COP)',
+  'Variantes con SKU (Label:SKU | ...)',
+  'Condición / Combo requisito',
+  'Advertencia clínica / edad',
+  'Especificaciones categoría (Clave:Valor)',
 ];
 
 const SAMPLE_ROWS = [
@@ -23,6 +42,23 @@ const SAMPLE_ROWS = [
     'Nuevo',
     'Aplicar antes de la crema de noche para potenciar la hidratación.',
     'Limpiar el rostro|Aplicar 3 gotas|Masajear hasta absorber',
+    'Permanente',
+    '25',
+    '5',
+    'con_obsequio',
+    'Mini Limpiador Facial 30g',
+    '3024',
+    'Presentación 30 ml|Presentación 45 ml',
+    '¿Presenta sensibilidad al ácido hialurónico?|¿Cuál es su rutina actual?',
+    'Extracto Divino',
+    '30',
+    'ml',
+    '83',
+    '108500',
+    'Presentación 30 ml:EXT-02|Presentación 45 ml:EXT-03',
+    'SKU:33 | Completa tu rutina con Sérum Reafirmante',
+    'Uso tópico externo',
+    'Activos:Ácido Hialurónico|Piel:Todo tipo',
   ],
   [
     'SOL-03',
@@ -35,6 +71,23 @@ const SAMPLE_ROWS = [
     'Best seller',
     'Recomendar reaplicar cada 4 horas si hay exposición directa al sol.',
     'Aplicar como último paso de la rutina|Reaplicar cada 4 horas',
+    'C12',
+    '18',
+    '3',
+    'descuento',
+    '',
+    '',
+    'Con Color Claro|Sin Color Gel',
+    '¿Se expone al sol directo o pantallas?',
+    'Total Block',
+    '80',
+    'g',
+    '105',
+    '',
+    'Con Color Claro:748|Sin Color Gel:331',
+    '',
+    'Niños >= 2 años',
+    'SPF:SPF 50+ UVA/UVB/Luz Azul',
   ],
 ];
 
@@ -42,8 +95,11 @@ const CATEGORY_GUIDE = [
   ['rostro', 'Tratamiento Facial', 'Sérums, cremas y limpiadores'],
   ['solar', 'Protección Solar', 'Protectores y bloqueadores'],
   ['perfumes', 'Perfumería Fina', 'Fragancias y colonias'],
-  ['maquillaje', 'Maquillaje Funcional', 'Bases, labiales y sombras'],
-  ['joyeria', 'Joyería Fina', 'Collares, aretes y pulseras'],
+  ['maquillaje', 'Maquillaje', 'Bases, labiales y sombras'],
+  ['joyeria', 'Joyería Fina', 'Collares, aretes, pulseras y sortijas'],
+  ['cuidado', 'Cuidado Personal', 'Biomilk, Mix & Chic y cabello Blum'],
+  ['hombre', 'Mundo Hombre', 'Parfums masculinos y desodorantes'],
+  ['ninos', 'Bebés & Niños', 'Colonias Kids, Baby y joyería Petite'],
 ];
 
 const escapeXml = (value: string): string =>
@@ -75,13 +131,30 @@ const buildSpreadsheetXml = (): string => {
         'No',
         'Enlace directo a la foto (debe terminar en .jpg, .png o .webp). Si se deja vacío, se usa una imagen genérica.',
       ],
-      ['Categoría', 'No', 'rostro, solar, perfumes, maquillaje o joyeria. Si se omite, queda rostro.'],
+      ['Categoría', 'No', 'rostro, solar, perfumes, maquillaje, joyeria, cuidado, hombre o ninos. Si se omite, queda rostro.'],
       ['Precio venta (COP)', 'Sí', 'Solo números. Ej: 145000 o 145.000.'],
       ['Precio anterior', 'No', 'Precio de referencia para mostrar el descuento.'],
       ['Descripción', 'No', 'Texto comercial de la referencia. Puede contener comas.'],
       ['Etiqueta / badge', 'No', 'Ej: Nuevo, Best seller, Top Ventas.'],
       ['Tip para la consultora', 'No', 'Consejo de venta o de uso profesional.'],
       ['Pasos de uso', 'No', 'Separa cada paso con el símbolo | (barra vertical).'],
+      ['Campaña / Temporada', 'No', 'Permanente si se vende todo el año, o código de campaña (ej: C12).'],
+      ['Stock disponible', 'No', 'Unidades disponibles (vacío si es bajo pedido).'],
+      ['Alerta stock mínimo', 'No', 'Umbral de alerta cuando queden pocas unidades (por defecto 3).'],
+      ['Tipo promoción', 'No', 'ninguna, descuento, combo, dos_por_uno o con_obsequio.'],
+      ['Nombre obsequio', 'No', 'Nombre del obsequio incluido (si Tipo promoción = con_obsequio).'],
+      ['SKU obsequio', 'No', 'Código SKU del obsequio incluido (opcional).'],
+      ['Variantes', 'No', 'Tonos, tallas o presentaciones separadas por |.'],
+      ['Preguntas asesoría', 'No', 'Preguntas clave (alergias, piel, aroma) separadas por |.'],
+      ['Línea / Marca interna', 'No', 'Ej: Extracto Divino, Total Block, Hydra-Lip, Biomilk, Genactive.'],
+      ['Contenido neto', 'No', 'Valor numérico del contenido neto (ej: 50, 750, 3.6).'],
+      ['Unidad medida', 'No', 'ml, g, unid, oz o pza (para cálculo legal por unidad).'],
+      ['Página cartilla', 'No', 'Número de página de referencia en la cartilla física (ej: 83).'],
+      ['P. Capitalización (privado COP)', 'No', 'Solo uso interno de empleadas (nunca visible al cliente público).'],
+      ['Variantes con SKU (Label:SKU | ...)', 'No', 'Ej: Talla 6:43846 | Talla 7:43847 o 1N Hidratante:5187.'],
+      ['Condición / Combo requisito', 'No', 'Regla opcional (ej: SKU:2223 | Solo por comprar Perfume Di que Sí).'],
+      ['Advertencia clínica / edad', 'No', 'Restricción de edad o seguridad (ej: Bebés >3 meses o No aplicar en piel irritada).'],
+      ['Especificaciones categoría (Clave:Valor)', 'No', 'Pares separados por | (ej: Concentración:Parfum | Familia:Floral | SPF:SPF 100).'],
     ].map((values) => row(values)),
     `<Row>${cell('', 'cell')}</Row>`,
     `<Row>${cell('Categorías válidas', 'header')}${cell('Etiqueta visible', 'header')}${cell('Ejemplos', 'header')}</Row>`,
@@ -137,6 +210,12 @@ const buildSpreadsheetXml = (): string => {
       <Column ss:Width="95"/><Column ss:Width="105"/><Column ss:Width="105"/>
       <Column ss:Width="320"/><Column ss:Width="100"/><Column ss:Width="300"/>
       <Column ss:Width="280"/>
+      <Column ss:Width="140"/><Column ss:Width="95"/><Column ss:Width="95"/>
+      <Column ss:Width="115"/><Column ss:Width="180"/><Column ss:Width="95"/>
+      <Column ss:Width="220"/><Column ss:Width="260"/>
+      <Column ss:Width="150"/><Column ss:Width="105"/><Column ss:Width="95"/>
+      <Column ss:Width="95"/><Column ss:Width="145"/><Column ss:Width="240"/>
+      <Column ss:Width="240"/><Column ss:Width="240"/><Column ss:Width="280"/>
       ${headerRow}
       ${sampleRows}
     </Table>
@@ -171,6 +250,11 @@ const downloadBlob = (content: string, filename: string, mime: string) => {
 };
 
 export const downloadExcelTemplate = () => {
+  trackActivity({
+    category: 'download',
+    action: 'DESCARGA_PLANTILLA_EXCEL_XML',
+    detail: 'plantilla_catalogo_yanbal.xls',
+  });
   downloadBlob(
     buildSpreadsheetXml(),
     'plantilla_catalogo_yanbal.xls',
@@ -179,6 +263,11 @@ export const downloadExcelTemplate = () => {
 };
 
 export const downloadCsvTemplate = () => {
+  trackActivity({
+    category: 'download',
+    action: 'DESCARGA_PLANTILLA_CSV',
+    detail: 'plantilla_catalogo_yanbal.csv',
+  });
   const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
   const lines = [HEADERS, ...SAMPLE_ROWS].map((values) => values.map(quote).join(';'));
   downloadBlob(`\uFEFF${lines.join('\r\n')}`, 'plantilla_catalogo_yanbal.csv', 'text/csv;charset=utf-8');

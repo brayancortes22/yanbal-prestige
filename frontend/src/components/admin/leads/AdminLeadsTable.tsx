@@ -7,6 +7,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import type { LeadProspect } from '../../../types';
+import { BRAND_CONFIG } from '../../../data/brandConfig';
 
 const ROLE_LABELS: Record<string, string> = {
   consultora: 'Consultora',
@@ -65,9 +66,11 @@ export const AdminLeadsTable: React.FC<AdminLeadsTableProps> = ({
           {leads.map((lead, index) => {
             const id = lead.id || `lead-${index}`;
             const expanded = expandedId === id;
-            const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
+            const rawDigits = lead.phone.replace(/[^0-9]/g, '');
+            const cleanPhone =
+              rawDigits.length === 10 && rawDigits.startsWith('3') ? `57${rawDigits}` : rawDigits;
             const wpMsg = encodeURIComponent(
-              `Hola ${lead.fullName}, te escribe la Directora Yuli de Yanbal Prestige. Vi tu postulación para ${
+              `Hola ${lead.fullName}, te escribe el equipo de dirección de ${BRAND_CONFIG.displayName}. Vi tu postulación para ${
                 ROLE_LABELS[lead.roleInterest] || lead.roleInterest
               } y quiero contarte el plan de carrera.`
             );
@@ -112,7 +115,7 @@ export const AdminLeadsTable: React.FC<AdminLeadsTableProps> = ({
                         {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       </button>
                       <a
-                        href={`https://wa.me/${cleanPhone}?text=${wpMsg}`}
+                        href={`https://api.whatsapp.com/send?phone=${cleanPhone}&text=${wpMsg}`}
                         target="_blank"
                         rel="noreferrer"
                         className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition cursor-pointer"
