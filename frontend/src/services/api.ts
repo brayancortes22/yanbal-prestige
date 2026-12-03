@@ -290,6 +290,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  toggleZone: async (id: string): Promise<{ success: boolean; id: string; isActive: boolean }> =>
+    requestJson<{ success: boolean; id: string; isActive: boolean }>(`/api/Zones/${id}/toggle`, {
+      method: 'PATCH',
+    }),
+
+  deleteZone: async (id: string): Promise<{ success: boolean }> =>
+    requestJson<{ success: boolean }>(`/api/Zones/${id}`, {
+      method: 'DELETE',
+    }),
+
   getNotifications: async (): Promise<{ unread: number; items: SystemNotificationItem[] }> =>
     requestJson<{ unread: number; items: SystemNotificationItem[] }>('/api/Notifications'),
 
@@ -534,8 +544,8 @@ export const api = {
     id: string,
     consultantId: string,
     consultantName: string
-  ): Promise<{ success: boolean }> =>
-    requestJson<{ success: boolean }>(`/api/Orders/${id}/assign`, {
+  ): Promise<{ success: boolean; consultantPhone?: string | null }> =>
+    requestJson<{ success: boolean; consultantPhone?: string | null }>(`/api/Orders/${id}/assign`, {
       method: 'PATCH',
       body: JSON.stringify({ consultantId, consultantName }),
     }),

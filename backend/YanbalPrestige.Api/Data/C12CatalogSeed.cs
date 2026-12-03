@@ -95,7 +95,8 @@ public static class C12CatalogSeed
 
     public static async Task SeedC12ProductsAsync(AppDbContext context)
     {
-        if (await context.Products.AnyAsync(p => p.Id.StartsWith("c12-")))
+        // Si ya existen productos reales en BD (ej. importados desde PDF C12), no insertar semilla base ni chocar por SKU único.
+        if (await context.Products.AnyAsync())
             return;
 
         const string imgRostro1 = "https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=800&q=80";

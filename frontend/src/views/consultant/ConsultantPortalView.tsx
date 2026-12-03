@@ -1,5 +1,5 @@
 import React from 'react';
-import { Users, ShoppingBag, TrendingUp, Award, Plus } from 'lucide-react';
+import { Users, ShoppingBag, TrendingUp, Award, Plus, Link2 } from 'lucide-react';
 import { ConsultantNav } from '../../components/consultant/ConsultantNav';
 import { LeaderTeamPanel } from '../../components/consultant/LeaderTeamPanel';
 import { ConsultantGanamasSimulator } from '../../components/consultant/ConsultantGanamasSimulator';
@@ -8,10 +8,12 @@ import { C12_DISCOUNT_SCALES } from '../../data/c12CommercialRules';
 import { formatCop } from '../../utils/payments';
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../components/ui/ToastProvider';
 
 export const ConsultantPortalView: React.FC = () => {
   const { clients, products, users, orders } = useConfig();
   const { username, email, role } = useAuth();
+  const { notify } = useToast();
 
   const currentUser =
     users.find((user) => user.email.toLowerCase() === (email || '').toLowerCase()) ||
@@ -23,7 +25,12 @@ export const ConsultantPortalView: React.FC = () => {
     ? users.filter((user) => user.leaderId === currentUser.id && user.active)
     : [];
   const mySalesTotal = orders
-    .filter((o) => (!currentUser || o.consultantId === currentUser.id) && o.deliveryStatus !== 'cancelado' && o.paymentStatus !== 'anulada')
+    .filter(
+      (o) =>
+        (!currentUser || o.consultantId === currentUser.id) &&
+        o.deliveryStatus !== 'cancelado' &&
+        o.paymentStatus !== 'anulada'
+    )
     .reduce((sum, o) => sum + o.totalAmount, 0);
   const currentScale = [...C12_DISCOUNT_SCALES].reverse().find((s) => mySalesTotal >= s.minAmount);
   const nextScale = C12_DISCOUNT_SCALES.find((s) => mySalesTotal < s.minAmount);
@@ -33,8 +40,6 @@ export const ConsultantPortalView: React.FC = () => {
       <ConsultantNav />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        
-        {/* Banner de Bienvenida y Meta de Campaña */}
         <div className="bg-stone-900 text-white p-6 sm:p-8 rounded-3xl relative overflow-hidden shadow-xl border border-white/10">
           <div className="absolute right-0 top-0 w-80 h-80 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="max-w-xl space-y-2 relative z-10">
@@ -58,9 +63,29 @@ export const ConsultantPortalView: React.FC = () => {
               )}
             </p>
           </div>
+          {currentUser && (
+            <div className="mt-4 pt-4 border-t border-white/10 relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[11px] text-stone-300">
+                <strong className="text-amber-300">Tu link personal de catálogo:</strong> quien entre
+                con este enlace enviará sus pedidos directo a tu WhatsApp (
+                {currentUser.zone || 'Sin sector asignado'}).
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/catalogo?asesora=${encodeURIComponent(currentUser.id)}`;
+                  void navigator.clipboard.writeText(url);
+                  notify('Enlace personal copiado. Compártelo por WhatsApp o redes.');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 px-3.5 py-2 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Copiar mi link de tienda</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Tarjetas de Métricas de la Consultora */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-5 rounded-2xl bg-white border border-stone-200/80 shadow-xs flex items-center gap-4">
             <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
@@ -104,8 +129,6 @@ export const ConsultantPortalView: React.FC = () => {
           </div>
         </div>
 
-        {/* Acciones Rápidas: primero, para que el líder no tenga que bajar
-            cien filas de equipo para registrar una venta. */}
         <div className="bg-white p-6 rounded-3xl border border-stone-200/80 shadow-xs space-y-4">
           <h3 className="font-editorial text-lg font-bold text-stone-900">
             Herramientas Rápidas de Venta
@@ -149,14 +172,8 @@ export const ConsultantPortalView: React.FC = () => {
         <ConsultantGanamasSimulator periodSalesTotal={mySalesTotal} />
 
         {role === 'LIDER_ZONA' && currentUser && (
-          <LeaderTeamPanel
-            leader={currentUser}
-            team={team}
-            orders={orders}
-            clients={clients}
-          />
+          <LeaderTeamPanel leader={currentUser} team={team} orders={orders} clients={clients} />
         )}
-
       </div>
     </div>
   );

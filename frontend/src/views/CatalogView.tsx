@@ -1,18 +1,41 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CatalogFilters } from '../components/catalog/CatalogFilters';
+import { CatalogLoadMoreBar } from '../components/catalog/CatalogLoadMoreBar';
 import { ProductCard } from '../components/catalog/ProductCard';
 import { CampaignCountdown } from '../components/common/CampaignCountdown';
-import { PaginationControls } from '../components/common/PaginationControls';
 import { ProductCardSkeleton } from '../components/common/skeletons/ProductCardSkeleton';
 import { useConfig } from '../context/ConfigContext';
 import { BRAND_CONFIG } from '../data/brandConfig';
 
-const PAGE_SIZE = 12;
+const BATCH_SIZE = 12;
+const LIMIT_STORAGE_KEY = 'yp_catalog_visible_v1';
 
 interface CatalogViewProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
+}
+
+function readStoredLimit(filterSignature: string): number {
+  try {
+    const raw = sessionStorage.getItem(LIMIT_STORAGE_KEY);
+    if (!raw) return BATCH_SIZE;
+    const parsed = JSON.parse(raw) as { sig?: string; count?: number };
+    if (parsed.sig === filterSignature && typeof parsed.count === 'number' && parsed.count >= BATCH_SIZE) {
+      return parsed.count;
+    }
+  } catch {
+    // Ignorar errores de sessionStorage
+  }
+  return BATCH_SIZE;
+}
+
+function saveStoredLimit(filterSignature: string, count: number): void {
+  try {
+    sessionStorage.setItem(LIMIT_STORAGE_KEY, JSON.stringify({ sig: filterSignature, count }));
+  } catch {
+    // Ignorar errores de sessionStorage
+  }
 }
 
 export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchChange }) => {
@@ -22,11 +45,18 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
   const selectedCategory = searchParams.get('cat') || 'all';
   const sortBy = searchParams.get('sort') || 'default';
   const promoOnly = searchParams.get('promo') === '1';
-  const currentPage = Math.max(1, Number(searchParams.get('page') || '1') || 1);
+  const filterSignature = `${selectedCategory}|${sortBy}|${promoOnly ? '1' : '0'}|${searchQuery}`;
+
+  const [limitState, setLimitState] = useState<{ sig: string; count: number }>(() => ({
+    sig: filterSignature,
+    count: readStoredLimit(filterSignature),
+  }));
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
 
+  const visibleCount = limitState.sig === filterSignature ? limitState.count : BATCH_SIZE;
+
   const updateParams = (
-    updates: { cat?: string; sort?: string; promo?: boolean; page?: number },
+    updates: { cat?: string; sort?: string; promo?: boolean },
     replace = true
   ) => {
     const next = new URLSearchParams(searchParams);
@@ -42,27 +72,36 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
       if (!updates.promo) next.delete('promo');
       else next.set('promo', '1');
     }
-    if (updates.page !== undefined) {
-      if (updates.page <= 1) next.delete('page');
-      else next.set('page', String(updates.page));
-    }
+    next.delete('page');
     setSearchParams(next, { replace });
   };
 
-  // Efecto sutil de carga de esqueleto al cambiar categoría
+  const resetVisibleCount = (nextSig: string) => {
+    setLimitState({ sig: nextSig, count: BATCH_SIZE });
+    saveStoredLimit(nextSig, BATCH_SIZE);
+  };
+
   const handleSelectCategory = (cat: string) => {
     setIsTransitioning(true);
-    updateParams({ cat, page: 1 });
+    updateParams({ cat });
+    resetVisibleCount(`${cat}|${sortBy}|${promoOnly ? '1' : '0'}|${searchQuery}`);
     setTimeout(() => setIsTransitioning(false), 220);
   };
 
   const handleSortChange = (nextSort: string) => {
-    updateParams({ sort: nextSort, page: 1 });
+    updateParams({ sort: nextSort });
+    resetVisibleCount(`${selectedCategory}|${nextSort}|${promoOnly ? '1' : '0'}|${searchQuery}`);
   };
 
   const handleSearchChange = (q: string) => {
     onSearchChange(q);
-    if (currentPage !== 1) updateParams({ page: 1 });
+    resetVisibleCount(`${selectedCategory}|${sortBy}|${promoOnly ? '1' : '0'}|${q}`);
+  };
+
+  const handleTogglePromo = () => {
+    const nextPromo = !promoOnly;
+    updateParams({ promo: nextPromo });
+    resetVisibleCount(`${selectedCategory}|${sortBy}|${nextPromo ? '1' : '0'}|${searchQuery}`);
   };
 
   const filteredProducts = useMemo(() => {
@@ -86,22 +125,20 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
       });
   }, [products, selectedCategory, promoOnly, searchQuery, sortBy]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedProducts = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredProducts.slice(start, start + PAGE_SIZE);
-  }, [filteredProducts, safePage]);
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount]
+  );
 
-  const handlePageChange = (page: number) => {
-    updateParams({ page }, false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const handleLoadMore = () => {
+    const nextCount = Math.min(filteredProducts.length, visibleCount + BATCH_SIZE);
+    setLimitState({ sig: filterSignature, count: nextCount });
+    saveStoredLimit(filterSignature, nextCount);
   };
 
   return (
     <div className="py-12 bg-white min-h-[70vh] animate-fadeIn">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        
         <div className="space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1.5">
@@ -112,7 +149,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
                 Catálogo de Cosmética & Belleza
               </h1>
               <p className="text-xs text-stone-500 font-medium">
-                Mostrando {filteredProducts.length} productos disponibles · Promociones y líneas vigentes
+                Mostrando {visibleProducts.length} de {filteredProducts.length} productos disponibles · Promociones y líneas vigentes
               </p>
             </div>
 
@@ -135,7 +172,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
           sortBy={sortBy}
           onSortChange={handleSortChange}
           promoOnly={promoOnly}
-          onTogglePromo={() => updateParams({ promo: !promoOnly, page: 1 })}
+          onTogglePromo={handleTogglePromo}
         />
 
         {isTransitioning ? (
@@ -148,8 +185,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
             <p className="text-xs text-stone-500">Prueba ajustando el término de búsqueda o selecciona otra categoría.</p>
             <button
               onClick={() => {
-                updateParams({ cat: 'all', sort: 'default', page: 1 });
+                updateParams({ cat: 'all', sort: 'default', promo: false });
                 onSearchChange('');
+                resetVisibleCount('all|default|0|');
               }}
               className="mt-2 px-5 py-2 rounded-full bg-stone-900 text-white text-xs font-semibold cursor-pointer"
             >
@@ -159,25 +197,19 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ searchQuery, onSearchC
         ) : (
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {paginatedProducts.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                />
+              {visibleProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
               ))}
             </div>
 
-            <PaginationControls
-              currentPage={safePage}
-              totalPages={totalPages}
+            <CatalogLoadMoreBar
+              visibleCount={visibleProducts.length}
               totalItems={filteredProducts.length}
-              pageSize={PAGE_SIZE}
-              onPageChange={handlePageChange}
-              itemName="productos"
+              batchSize={BATCH_SIZE}
+              onLoadMore={handleLoadMore}
             />
           </div>
         )}
-
       </div>
     </div>
   );

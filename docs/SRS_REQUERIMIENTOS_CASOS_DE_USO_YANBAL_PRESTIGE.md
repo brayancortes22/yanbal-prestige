@@ -1,244 +1,194 @@
 # 📑 Especificación de Requerimientos de Software (SRS) & Casos de Uso
-## Estándar IEEE 830 / ISO/IEC/IEEE 29148 — Yanbal Prestige (Fase 2)
+## Estándar IEEE 830 / ISO/IEC/IEEE 29148 — ZORVELA (Yanbal Prestige v3.0.0)
 
-> **Proyecto:** Yanbal Prestige — Ecosistema Digital de Belleza & ERP Comercial  
-> **Versión del Documento:** 2.0.0 (Release Candidate)  
-> **Autores:** Brayan Stid Cortés Lombana (`bscl`) & Directora Yuli Cortés  
-> **Estado:** Aprobado para Implementación y QA  
+> **Proyecto:** ZORVELA (`yanbal-prestige`) — Tienda E-Commerce Dermocosmética, CRM de Campo, CMS e Importador Inteligente C12  
+> **Versión del Documento:** 3.0.0 (Sincronizada con código fuente en producción `main` / `development`)  
+> **Autores:** Brayan Stid Cortés Lombana (`bscl`) & Directora Yulieth Ospina  
+> **Fecha de Actualización:** Diciembre de 2026  
 
 ---
 
-## 1. 🎯 Introducción y Alcance del Sistema
+## 1. 🎯 Introducción y Alcance Real del Sistema
 
 ### 1.1 Propósito
-El presente documento define la **Especificación de Requerimientos de Software (SRS)** y el catálogo formal de **Casos de Uso** para la plataforma web y ERP comercial de la red independiente **Yanbal Prestige**. Proporciona una base contractual, técnica y verificable para el desarrollo, auditoría de calidad, despliegue en servidor VPS y soporte operativo.
+Definir de manera verificable los requerimientos funcionales, no funcionales, reglas de aislamiento geográfico, diagramas de casos de uso y exclusiones explícitas de la plataforma **ZORVELA**, evitando discrepancias entre la documentación y el código ejecutable.
 
-### 1.2 Alcance del Producto
-Yanbal Prestige es una suite integral que fusiona:
-1. **Catálogo Digital Dermocosmético:** Fichas de producto interactivas (PDP) con claims botánicos, garantías oficiales, rutinas paso a paso y recomendaciones de consultora editables en tiempo real.
-2. **ERP Comercial de Ventas & Facturación:** Registro de pedidos con correlativo formal (`FAC-2026-XXX`), asignación inteligente de comisiones, liquidación de cobros, control de despachos y compartición en 1 clic por WhatsApp.
-3. **CRM Especializado para Consultoras:** Fichas de clientas con historial cutáneo (tipo de piel, fototipo, alergias), notas de asesoría y registro de ventas directas.
-4. **Centro de Analítica & Gráficas SVG:** Visualización ejecutiva de ingresos, recaudos por campaña y ranking de productos sin penalizaciones de peso en el bundle.
-5. **Captación de Liderazgo (3D Flip Cards):** Módulo de reclutamiento con animaciones tridimensionales y blindaje perimetral anti-bots.
-
-### 1.3 Definiciones, Acrónimos y Abreviaturas
-* **SRS:** *Software Requirements Specification* (Especificación de Requerimientos de Software).
-* **PDP:** *Product Detail Page* (Página de Detalle de Producto).
-* **SKU:** *Stock Keeping Unit* (Código único de referencia del catálogo Yanbal).
-* **ERP:** *Enterprise Resource Planning* (Sistema de Planificación de Recursos Comerciales).
-* **CRM:** *Customer Relationship Management* (Gestión de Relaciones con Clientas).
-* **Habeas Data:** Ley Estatutaria 1581 de 2012 de Colombia para la protección de datos personales.
-* **Idempotencia:** Propiedad de una API donde múltiples peticiones idénticas producen el mismo resultado sin duplicar registros.
-* **Honeypot:** Trampa oculta fuera del viewport para neutralizar scrapers y bots automatizados.
+### 1.2 Alcance Implementado vs. Exclusiones Actuales
+- **Implementado y Operativo (100%):**
+  1. **Vitrina Pública ZORVELA (8 Categorías Oficiales):** Catálogo de alta velocidad (`423` SKUs únicos verificados en Campaña C12), PDP con galería foto/video y zoom óptico `2.2x`, variantes con SKU propio (`talla`/`tono`), precio legal por unidad (`ml`/`g`), productos relacionados, artículos de **Tips** (`/tips`) y agenda de **Eventos** (`/eventos`).
+  2. **Autopedido Web con Aislamiento Geográfico Estricto y Puente WhatsApp:** Selector en cascada (`Ciudad / Municipio ➔ Sector / Corregimiento`), enlace propio por asesora (`?asesora=`), rotación *Round-Robin* exclusiva dentro del `zona_id` exacto (`usuario_zonas_cobertura`), escalamiento seguro a Coordinación Central (sin cruzar sectores urbanos con rurales como *Neiva Sur* vs *El Caguán*) y despacho del resumen al WhatsApp verificado de la asesora asignada.
+  3. **Portal Comercial, CRM Dérmico y Simulador Ganamás:** Cartera privada por consultora (`alergias`, `subtono C/N/F`, `cabello`, `talla de anillo`), asistente de venta guiada (`SaleAdvisorPanel`), buscador SKU con margen privado (`25%–35%`), simulador `Ganamás` (`NE`–`N4`) y panel de seguimiento de equipo para **Líderes de Zona**.
+  4. **Comprobantes Internos (DIAN Colombia) y Abonos Editables:** Emisión de comprobantes `FAC-YYYYMM-XXXX` con leyenda tributaria explícita (*documento interno no válido para declaración de renta*), pagos parciales, reembolsos, anulaciones y reasignación administrativa con reenvío a WhatsApp en 1 clic.
+  5. **Importación Masiva Dedicada (`/admin/catalogo/importar` y `/admin/usuarios/importar`):** Plantilla Excel/CSV de **27 columnas C12**, **Escáner de Cartilla PDF en 2 pasadas** (páginas multi-producto, marcadores `#1..#20`, pliegos dobles `c/u`, SKUs de 1 dígito, cruce con `Entrenos`, recortador visual y borradores persistentes en `IndexedDB`), bloqueo anti-sobrescritura manual `HTTP 409 Conflict` e indicadores `Nuevo` vs `Actualizará existente`.
+  6. **Seguridad Multicapa, Ventana `HTTP 503` y Gobernanza:** 6 roles JWT, `BotFilterMiddleware`, Rate Limiting por IP, Honeypot, bloqueo de correos desechables, ventana global de mantenimiento exclusiva del rol `Developer`, bitácora `auditoria_eventos` con resolución de actor y telemetría sanitizada.
+- **Exclusiones Explícitas del Alcance Actual (No Implementadas):**
+  - Sin pasarela de cobro en línea (Wompi, PSE, tarjetas o Nequi API).
+  - Sin Facturación Electrónica DIAN con CUFE/XML ni servidor SMTP transaccional automático.
+  - Sin WhatsApp Business Cloud API automatizada ni integración directa al ERP privado de Yanbal o transportadoras.
+  - Sin inicio de sesión social con Google OAuth (autenticación 100% propia con JWT HMAC-SHA256 y PIN OTP hasheado con PBKDF2).
 
 ---
 
-## 2. 👥 Actores del Sistema
+## 2. 👥 Catálogo de Actores del Sistema (6 Roles + Motor API)
 
-| Actor | Descripción y Privilegios en el Sistema |
-| :--- | :--- |
-| **ACT-01: Cliente Final** | Usuario público que navega el catálogo, filtra referencias, consulta modo de uso y realiza autopedidos web coordinando entrega vía WhatsApp. |
-| **ACT-02: Consultora Independiente** | Vendedora de belleza autenticada que gestiona su cartera de clientas en CRM, registra ventas directas y emite facturas comerciales. |
-| **ACT-03: Directora / Administradora** | Gerente de la red (Yuli Cortés) con privilegios totales: control de catálogo, precios, edición PDP, reasignación de pedidos, analítica y gestión de equipo. |
-| **ACT-04: Postulante / Aspirante** | Emprendedora que interactúa con las tarjetas 3D para registrar su postulación como Consultora o Directora. |
-| **ACT-05: Servidor / API .NET 10** | Motor transaccional que valida idempotencia, persiste en MySQL 8, aplica reglas de negocio y genera números correlativos. |
+| Código | Actor | Rol Técnico (`UserRole`) | Responsabilidades y Alcance |
+| :--- | :--- | :---: | :--- |
+| **ACT-01** | **Cliente Comprador** | `Client (3)` / Público | Explora catálogo, verifica combos, elige su ciudad y sector exacto y envía su pedido al WhatsApp de su asesora asignada. |
+| **ACT-02** | **Consultora Independiente** | `Consultant (2)` | Comparte su link personal (`?asesora=`), gestiona su CRM dérmico, registra ventas directas, abonos y consulta su ganancia privada. |
+| **ACT-03** | **Líder de Zona** | `Leader (4)` | Tiene todas las funciones de una consultora y además supervisa las ventas, saldos y clientas de las consultoras de su equipo (`leader_id`). |
+| **ACT-04** | **Asistente Administrativa** | `Assistant (5)` | Gestiona catálogo, importaciones PDF/Excel, CMS, campañas, prospectos y reasignación de pedidos, sin alterar roles ni cuentas de usuario. |
+| **ACT-05** | **Directora General** | `Director (1)` | Gobierno comercial completo de la red, usuarios, sectores de cobertura, campañas, precios, inventario, ventas y respaldos. |
+| **ACT-06** | **Desarrollador / Soporte** | `Developer (6)` | Cuenta técnica aprovisionada por entorno (`SUPPORT_EMAIL`): interruptor global de mantenimiento `HTTP 503`, telemetría y auditoría forense. |
+| **ACT-07** | **Postulante (`/unete`)** | Público | Se postula como consultora o líder aceptando política de Habeas Data (Ley 1581). |
 
 ---
 
-## 3. 📋 Requerimientos Funcionales (RF)
+## 3. 📋 Requerimientos Funcionales (RF Actualizados)
 
-### 3.1 Módulo de Catálogo & Ficha de Producto (PDP)
-* **RF-01 (Navegación y Filtrado):** El sistema debe permitir al usuario explorar productos organizados en 5 categorías (`rostro`, `perfumes`, `maquillaje`, `joyeria`, `solar`) con búsqueda en vivo por SKU o nombre en tiempo sub-milisegundo.
-* **RF-02 (Ficha PDP Dinámica):** La vista de producto debe renderizar de forma obligatoria y editable:
-  - Tarjeta de *Fórmula Botánica* (título y descripción de ingredientes activos).
-  - Tarjeta de *Garantía Oficial Yanbal* (100% original de fábrica).
-  - Bloque de *Modo de Uso Recomendado* (rutina ordenada Paso 1, Paso 2, Paso 3).
-  - Cita editorial de *Consejo de Belleza de tu Consultora*.
-  - Tarjeta de *Compromiso Ético Yanbal Prestige* (Cruelty-Free y biocomercio andino).
-* **RF-03 (Fallback Editorial Automático):** Si un producto no tiene claims personalizados en base de datos, el sistema debe inyectar automáticamente la redacción editorial oficial de Yanbal para garantizar que ninguna ficha luzca incompleta.
-* **RF-04 (Edición CMS de Claims):** El panel de administración debe proporcionar un subcomponente especializado (`ProductPdpFields.tsx`) para modificar todos los claims dermocosméticos sin necesidad de modificar código.
+### 3.1 Catálogo, Campañas por Temporada y Ficha PDP
+- **RF-01 (8 Categorías Oficiales, Carga Progresiva y Búsqueda Instantánea):** Exploración por `rostro`, `solar`, `perfumes`, `maquillaje`, `joyeria`, `cuidado`, `hombre` y `ninos`, filtro `"Ofertas & Combos"`, búsqueda instantánea por SKU (incluyendo SKUs de 1 dígito como `3, 7, 8`), nombre o línea, y carga progresiva **"Cargar más productos"** en tandas de `12` al final del scroll (`CatalogLoadMoreBar.tsx`) conservando la posición de lectura.
+- **RF-02 (Campañas Temporales y Auto-Expiración):** Cada producto se marca como permanente (`es_permanente = 1`) o temporal vinculado a `campana_id`. `CampaignLifecycleWorker` desactiva automáticamente los productos temporales al cumplirse `fecha_fin` (hora Colombia).
+- **RF-03 (Ficha PDP Enriquecida y Privacidad de Márgenes):** Galería multimedia con zoom `2.2x`, selector de variantes con SKU propio (`variantSkus`), cálculo legal por unidad (`ml`/`g`), advertencias clínicas, productos relacionados y ocultamiento estricto de `capitalizationPrice` ante usuarios públicos.
 
-### 3.2 Módulo de Carrito & Autopedido Web
-* **RF-05 (Gestión de Carrito):** El cliente debe poder añadir, modificar cantidades y eliminar referencias con cálculo dinámico de subtotales y total en pesos colombianos (COP).
-* **RF-06 (Autopedido Seguro con Checkout):** Al presionar "Confirmar Pedido", el sistema debe abrir un modal (`OrderCheckoutModal.tsx`) que capture: nombre completo, celular WhatsApp, ciudad y dirección de despacho.
-* **RF-07 (Generación de Pedido y Correlativo):** El sistema debe generar un pedido oficial con correlativo único (`FAC-2026-XXX`), asignarlo a la Directora o consultora de zona y guardarlo en el ERP antes de abrir WhatsApp.
-* **RF-08 (WhatsApp Checkout Bridge):** El sistema debe construir un enlace a la API de WhatsApp con el mensaje preformateado conteniendo saludo, desglose de ítems, subtotal, número de factura y datos de entrega.
+### 3.2 Carrito, Combos y Aislamiento Geográfico Estricto de WhatsApp
+- **RF-04 (Evaluador Transparente de Condiciones de Combo):** `PromoConditionBanner` detecta productos promocionales condicionados, permite añadir el requisito en 1 clic o continuar dejando constancia auditable (`constancia_promos_json`).
+- **RF-05 (Enlace Personal de Asesora `?asesora=`):** Si el comprador ingresa mediante el enlace compartido por su consultora (`/catalogo?asesora=<id>`), `ZoneOrderAssignmentHelper` asigna el pedido y el WhatsApp directamente a dicha consultora activa sin entrar a rotación.
+- **RF-06 (Municipios Habilitados en Tabla y Selector en Cascada):** Inicialmente el sistema habilita únicamente **Neiva y el Corregimiento El Caguán (Huila)** (sin mostrar ciudades fuera de operación). En `/admin/anuncios`, organizado en **3 apartados independientes (`?tab=anuncios | campanas | municipios`)**, la administradora dispone de tablas administrativas dedicadas para gestionar **Campañas** (`AdminCampaignsTableSection` + modal) y **Municipios & Sectores** (`AdminZonesTableSection` + `ZonesQuickToolbar` + modal) con habilitador rápido por **Departamento ➔ Municipio** (`colombiaMunicipalities.ts`), activar/pausar y eliminación de sectores (`PATCH /api/Zones/{id}/toggle`, `DELETE /api/Zones/{id}`) a medida que crezca la fuerza de ventas.
+- **RF-07 (Rotación Estricta en 3FN y Escalamiento Seguro):**
+  1. Rota en *Round-Robin* **únicamente** entre consultoras/líderes activas vinculadas explícitamente a ese `zona_id` en `usuario_zonas_cobertura` que posean WhatsApp válido (`>= 10` dígitos).
+  2. Si el sector tiene `0` asesoras activas disponibles, **queda prohibido** asignar consultoras de otros sectores o corregimientos; el pedido escala a la `lider_responsable_id` del sector o a la **Directora Central**, emitiendo alerta `pedido_sin_cobertura_local`.
+- **RF-08 (Puente WhatsApp Verificado):** Tras persistir la orden con precios reales de MySQL y descontar stock, el navegador abre `api.whatsapp.com/send` hacia el `ConsultantPhone` real devuelto por el backend con símbolos BMP limpios.
 
-### 3.3 Módulo de Ventas & CRM de Consultoras
-* **RF-09 (Portal de Consultora):** La consultora autenticada debe visualizar exclusivamente los pedidos asignados a ella o registrados por ella, filtrables por estado de cobro y despacho.
-* **RF-10 (Registro de Venta Directa):** La consultora debe disponer de una interfaz modal (`DirectSaleModal.tsx`) para registrar ventas manuales:
-  - Seleccionar una clienta existente de su CRM o ingresar una nueva con datos de contacto.
-  - Seleccionar referencias del catálogo con SKU y definir cantidades.
-  - Calcular subtotales automáticamente y registrar la orden en el ERP.
-* **RF-11 (CRM Cutáneo de Clientas):** El sistema debe almacenar para cada clienta su fototipo cutáneo, tipo de piel (grasa, seca, mixta, sensible), categoría de productos preferida y notas de seguimiento.
+### 3.3 Portal de Consultoras, CRM Dérmico y Comprobantes Internos
+- **RF-09 (CRM Dérmico y Asistente `SaleAdvisorPanel`):** Almacena alergias, tipo y subtono de piel (`C`/`N`/`F`), cabello y talla de anillo; durante `/consultora/ventas/nueva` alerta alergias y sugiere productos complementarios en 1 clic sin duplicar líneas.
+- **RF-10 (Simulador Ganamás y Escalas Privadas C12):** Calcula ganancias estimadas (`25% / 30% / 35%`) sobre `capitalizationPrice ?? price` y progreso hacia niveles `NE`–`N4`.
+- **RF-11 (Comprobante Interno A4 y Gestión de Abonos):** Emite comprobantes `FAC-YYYYMM-XXXX` con descargo fiscal DIAN, registra múltiples abonos/reembolsos recalculando automáticamente `pendiente | abono | pagado | anulada`, y permite en `/admin/ventas` reasignar la asesora (`PATCH /api/Orders/{id}/assign`) y abrir su WhatsApp en 1 clic.
 
-### 3.4 Módulo de Facturación Comercial
-* **RF-12 (Comprobante Fiscal Oficial):** El sistema debe generar un modal de factura comercial (`InvoiceModal.tsx`) con diseño corporativo Yanbal Prestige conteniendo:
-  - Logotipo y datos de la comunidad Prestige.
-  - Número correlativo de factura y fecha de emisión.
-  - Datos completos de la clienta y de la consultora responsable.
-  - Tabla de detalle: Código SKU, Nombre de Referencia, Cantidad, Precio Unitario y Subtotal.
-  - Monto total liquidado en COP y badges de estado (`Pagado`, `Pendiente`, `En Preparación`, `Entregado`).
-* **RF-13 (Exportación e Impresión en 1 Clic):** La factura debe incluir:
-  - Botón "Imprimir / Guardar PDF" (`window.print()`).
-  - Botón "Compartir por WhatsApp": genera el texto de la factura formateado con emojis y enlace directo.
+### 3.4 Cargue Masivo Excel (27 Columnas), Escáner PDF C12 y Anti-Duplicados
+- **RF-12 (Plantilla Excel/CSV 27 Columnas y Vista Previa Anti-Duplicados):** Soporta imágenes embebidas o por URL, deduplica filas repetidas dentro del archivo y etiqueta cada fila como `Nuevo`, `Actualizará existente` u `Omitido (ya existe)`.
+- **RF-13 (Escáner de Cartilla PDF en 2 Pasadas + IA Opcional):** Detecta múltiples `CÓD.` por fila, marcadores numéricos `#1..#20` sobre fotografías, listas de letras (`A..Z`), precios compartidos (`c/u`) en pliegos dobles enfrentados y cruce con `Entrenos`, con recortador visual guiado (`PdfPageCropperModal`), persistencia `IndexedDB` v2 y soporte opcional de IA multimodal con caché `SHA-256`.
+- **RF-14 (Bloqueo de Sobrescritura Manual `HTTP 409` y Validación Atómica):** Crear o editar manualmente un producto con un SKU ya existente en otro registro es bloqueado en UI y con `HTTP 409 Conflict` en `POST /api/Catalog/products`. Ningún formulario ni lote admite `Price < 100 COP`, nombres basura o fechas pasadas.
 
-### 3.5 Módulo de Administración & Analítica
-* **RF-14 (Panel Centralizado de Ventas):** La Directora debe ver la totalidad de órdenes de la red, filtrar por estado de pago/entrega y disponer de un menú desplegable para **reasignar pedidos** en vivo entre consultoras.
-* **RF-15 (Centro Analítico con Gráficas SVG):** El dashboard debe renderizar en tiempo real:
-  - Gráfica Donut de Estado de Recaudo (Pagado vs Con Abono vs Pendiente).
-  - Gráfica de Barras de Ventas Evolutivas por Campaña (C01 a C05).
-  - Ranking horizontal de los Top 5 SKU más vendidos por volumen.
-* **RF-16 (Migración Masiva CSV):** El sistema debe permitir subir un archivo `.csv` con referencias masivas, ofreciendo descarga de plantilla oficial (`code,name,category,price,originalPrice,image,description,badge,consultantTip`), validando columnas en vivo e insertando en bloque al catálogo.
-
-### 3.6 Módulo de Captación & Seguridad
-* **RF-17 (3D Flip Cards de Liderazgo):** La sección `/unete` debe presentar 2 tarjetas interactivas de rol (Consultora y Líder) que al hacer clic roten 180° en el eje Y a 60 FPS, revelando el formulario con el rol preseleccionado.
-* **RF-18 (Autenticación Google OAuth):** El sistema debe incorporar inicio de sesión en 1 clic mediante Google Identity para consultoras y directoras.
-* **RF-19 (Control Anti-Doble Clic):** Todos los botones de confirmación de pedido y venta directa deben bloquearse (`disabled={isSubmitting}`) durante el procesamiento, impidiendo compras duplicadas por clics múltiples.
-* **RF-20 (Consentimiento Habeas Data):** Todos los formularios de captura de datos deben exigir la aceptación obligatoria de los términos y política de privacidad conforme a la Ley 1581 de 2012 de Colombia.
+### 3.5 Seguridad Perimetral, Mantenimiento y Auditoría
+- **RF-15 (Defensa Multicapa Anti-Bots y Ley 1581):** `BotFilterMiddleware` (`403` ante escáneres o mutaciones sin `User-Agent`), Rate Limiting contextual, Honeypot (`company_website`), rechazo de correos desechables en `/unete` y consentimiento obligatorio Habeas Data.
+- **RF-16 (Ventana de Mantenimiento `HTTP 503` y Telemetría):** Interruptor exclusivo del rol `Developer` que congela el tráfico público/operativo mostrando `MaintenanceOverlay` sin borrar el carrito local, acompañado de bitácora `auditoria_eventos` y purga automática a 30 días.
 
 ---
 
 ## 4. ⚙️ Requerimientos No Funcionales (RNF)
 
-| Código | Dimensión | Criterio de Aceptación y Métrica Verificable |
+| Código | Atributo | Especificación Verificada |
 | :--- | :--- | :--- |
-| **RNF-01** | **Rendimiento** | *First Contentful Paint* (FCP) inferior a 300 ms en redes 4G móviles. Tiempo de compilación Vite < 1.5s. |
-| **RNF-02** | **Concurrencia** | Arquitectura Kestrel .NET 10 y MySQL 8 con soporte probado para **1.000+ peticiones/minuto** concurrentes con `OutputCache` (30s) en catálogo público. |
-| **RNF-03** | **Cero Librerías Pesadas** | Gráficas renderizadas en SVG vectorial puro (<15 KB), evitando paquetes sobredimensionados de analítica (Chart.js / Recharts). |
-| **RNF-04** | **Peso del Bundle** | Bundle JS de producción gzippeado inferior a 160 kB (`dist/assets/index.js`), CSS inferior a 15 kB (gzip). |
-| **RNF-05** | **Idempotencia de API** | Soporte estricto de cabecera `X-Idempotency-Key` en `POST /api/orders` y debounce temporal de 5 segundos para prevenir ventas fantasma. |
-| **RNF-06** | **Seguridad Anti-Bots** | Trampas invisibles Honeypot (`.hp-field`) en todos los formularios públicos. Bloqueo perimetral automático con `400 Bad Request` ante entradas automatizadas. |
-| **RNF-07** | **Inyección SQL** | Cero concatenaciones de strings SQL. Uso estricto de Entity Framework Core con parámetros preparados e índices B-Tree en llaves foráneas y estados. |
-| **RNF-08** | **Modularidad Ponytail** | Límite estricto de **menos de 150 a 200 líneas por archivo de código** en Frontend y Backend (Reglas 5 y 11). |
-| **RNF-09** | **Cero Código Quemado** | Todos los valores de moneda, textos de avisos, estados de pedido y comisiones deben ser 100% dinámicos y leídos desde el contexto y la API (Regla 6). |
-| **RNF-10** | **Legalidad Habeas Data** | Cumplimiento taxativo de la Ley 1581 de 2012 de Colombia (SIC), registro de timestamp de aceptación y persistencia en base de datos. |
-| **RNF-11** | **Diseño Refero AAA** | Sistema de espaciado modular en múltiplos de 4/8px, paleta cálida de lujo (Albaricoque `#E85D36`, Crema `#FAF8F5`, Grafito `#1C1917`) y micro-interacciones a 60 FPS (Regla 12). |
-| **RNF-12** | **Estrategia Git** | Flujo estricto de 3 ramas: `development` ➔ `qa` ➔ `main` con fusiones `--no-ff` para preservar la historia (Reglas 4 y 18). |
+| **RNF-01** | **Rendimiento & Caché** | `OutputCache` en RAM (`30s`) en catálogo público y detalle, compresión `Brotli/Gzip` y pool MySQL acotado (`Max Pool Size=100`). |
+| **RNF-02** | **Integridad 3FN** | Esquema relacional en 3ra Forma Normal con llaves foráneas explícitas, triggers de subtotales/totales e índices únicos (`uk_productos_codigo`, `uk_usuarios_correo`, `uk_pedidos_factura`). |
+| **RNF-03** | **Modularidad Ponytail** | Separación estricta de responsabilidades en componentes, hooks, servicios y helpers concisos (Reglas 5 y 11). |
+| **RNF-04** | **Resiliencia Offline de Cargues** | Persistencia `O(1)` por página en `IndexedDB` v2 (`zorvela_background_tasks_v1`) resistente a recargas `F5` o cierres accidentales. |
+| **RNF-05** | **Privacidad y Seguridad** | Hash `PBKDF2` para contraseñas y PINs OTP, JWT `HMAC-SHA256`, redacción de tokens en telemetría y cero credenciales en archivos versionados. |
+| **RNF-06** | **Flujo Git 3 Ramas** | Promoción obligatoria `development` ➔ `qa` ➔ `main` mediante commits de unión `--no-ff`. |
 
 ---
 
-## 5. 🎭 Diagrama General de Casos de Uso (Mermaid)
+## 5. 🎭 Diagramas de Casos de Uso y Flujo de Asignación (Mermaid)
+
+### 5.1 Diagrama General de Casos de Uso por Rol
 
 ```mermaid
 flowchart LR
-    subgraph Actores
-        Cliente["👤 Cliente Final"]
-        Consultora["💼 Consultora Independiente"]
-        Directora["👑 Directora / Admin"]
-        Aspirante["🌟 Postulante / Líder"]
-        Sistema["⚙️ API .NET 10 / MySQL"]
+    subgraph Actores["Actores de la Red ZORVELA"]
+        Cliente["Cliente Final"]
+        Aspirante["Postulante Únete"]
+        Consultora["Consultora Independiente"]
+        Lider["Líder de Zona"]
+        Asistente["Asistente Admin"]
+        Directora["Directora General"]
+        Dev["Desarrollador Soporte"]
     end
 
-    subgraph CasosDeUso["Casos de Uso del Sistema"]
-        CU01["CU-01: Explorar Catálogo y Ficha PDP"]
-        CU02["CU-02: Autopedido Web con Validación Legal"]
-        CU03["CU-03: Registrar Venta Directa y CRM"]
-        CU04["CU-04: Emitir y Compartir Factura Oficial"]
-        CU05["CU-05: Reasignar Pedidos y Cambiar Estados"]
-        CU06["CU-06: Analizar Rendimiento con Gráficas SVG"]
-        CU07["CU-07: Importar Catálogo Masivo CSV"]
-        CU08["CU-08: Postulación con 3D Flip Card y Honeypot"]
-        CU09["CU-09: Validar Idempotencia y Blindaje Anti-Bots"]
+    subgraph Tienda["Vitrina Pública & Checkout"]
+        CU01["CU-01: Explorar Catálogo C12 y PDP Zoom"]
+        CU02["CU-02: Autopedido por Ciudad y Sector Exacto"]
+        CU03["CU-03: Postularse en /unete (Ley 1581)"]
+    end
+
+    subgraph VentasCRM["Portal Comercial & CRM"]
+        CU04["CU-04: Compartir Link Propio (?asesora=)"]
+        CU05["CU-05: Gestionar CRM Dérmico y Venta Guiada"]
+        CU06["CU-06: Registrar Abonos y Emitir Comprobante A4"]
+        CU07["CU-07: Supervisar Ventas y Cartera del Equipo"]
+    end
+
+    subgraph AdminERP["Gobierno, Catálogo & Mantenimiento"]
+        CU08["CU-08: Escáner PDF 2 Pasadas / Excel 27 Cols"]
+        CU09["CU-09: Configurar Sectores y Vincular Asesoras"]
+        CU10["CU-10: Reasignar Pedido y Avisar por WhatsApp"]
+        CU11["CU-11: Activar Ventana Mantenimiento HTTP 503"]
     end
 
     Cliente --> CU01
     Cliente --> CU02
-    Consultora --> CU03
+    Aspirante --> CU03
+
     Consultora --> CU04
-    Directora --> CU04
-    Directora --> CU05
-    Directora --> CU06
-    Directora --> CU07
-    Aspirante --> CU08
-    
-    CU02 -.-> CU09
-    CU03 -.-> CU09
-    CU08 -.-> CU09
-    CU09 --> Sistema
+    Consultora --> CU05
+    Consultora --> CU06
+
+    Lider --> CU05
+    Lider --> CU06
+    Lider --> CU07
+
+    Asistente --> CU08
+    Asistente --> CU10
+
+    Directora --> CU08
+    Directora --> CU09
+    Directora --> CU10
+
+    Dev --> CU11
+```
+
+### 5.2 Flujo Determinístico de Asignación de Pedidos y WhatsApp (Aislamiento Estricto)
+
+```mermaid
+flowchart TD
+    Start["Cliente confirma pedido en Checkout"] --> CheckRef{"¿Entró con link propio<br/>?asesora=ID?"}
+    CheckRef -- "Sí (activa + WhatsApp >=10 díg.)" --> AssignRef["Asigna directo a su Asesora<br/>(sin mover turno de zona)"]
+    CheckRef -- "No (tráfico orgánico)" --> SelectSector["Cliente elige:<br/>1. Ciudad (ej. Neiva)<br/>2. Sector exacto (ej. Neiva - Sur vs El Caguán)"]
+    SelectSector --> QueryPool["Consulta tabla 3NF usuario_zonas_cobertura<br/>SOLO por zona_id exacto + WhatsApp válido"]
+    QueryPool --> HasLocal{"¿Hay consultoras activas<br/>en ese sector exacto?"}
+    HasLocal -- "Sí (>= 1)" --> RoundRobin["Turno Round-Robin exclusivo del sector<br/>(PROHIBIDO mezclar con otras veredas/zonas)"]
+    HasLocal -- "No (0 en ese sector)" --> CheckLeader{"¿El sector tiene<br/>Líder Responsable activa?"}
+    CheckLeader -- "Sí" --> AssignLeader["Escala a Líder del Sector"]
+    CheckLeader -- "No" --> AssignDirector["Escala a Coordinación Central (Directora)<br/>+ Alerta pedido_sin_cobertura_local"]
+    AssignRef --> OpenWA["Abre WhatsApp api.whatsapp.com/send<br/>al número real de la asesora asignada"]
+    RoundRobin --> OpenWA
+    AssignLeader --> OpenWA
+    AssignDirector --> OpenWA
 ```
 
 ---
 
-## 6. 📝 Especificación Detallada de Casos de Uso Clave
+## 6. 📝 Especificación Detallada de Casos de Uso Críticos
 
-### CU-02: Autopedido Web con Validación Legal
-* **Actor Principal:** Cliente Final (`ACT-01`).
-* **Precondición:** El cliente ha añadido al menos un producto al carrito de compras.
-* **Flujo Principal:**
-  1. El cliente abre el carrito deslizable (`CartDrawer.tsx`) y presiona "Confirmar Pedido & Factura WhatsApp".
-  2. El sistema despliega el modal de checkout (`OrderCheckoutModal.tsx`).
-  3. El cliente ingresa su Nombre Completo, Celular WhatsApp, Ciudad y Dirección de Despacho.
-  4. El cliente marca la casilla obligatoria de consentimiento de tratamiento de datos personales (Ley 1581 de 2012).
-  5. El cliente presiona "Confirmar Pedido".
-  6. El sistema activa el bloqueo anti-doble clic (`isSubmitting: true`) y verifica que el campo Honeypot esté vacío.
-  7. El sistema genera el número correlativo de factura (`FAC-2026-XXX`) y persiste la orden en estado `Pendiente de Pago` y `En Preparación`.
-  8. El sistema vacía el carrito y redirige al cliente a la API de WhatsApp con el mensaje estructurado para coordinar el pago y despacho.
-* **Flujos Alternativos:**
-  - *4a. El cliente no marca la casilla de Habeas Data:* El sistema muestra una alerta de requerimiento legal y detiene el procesamiento sin emitir orden.
-  - *6a. Detección de Bot automatizado:* Si el campo oculto `.hp-field` contiene texto, el sistema aborta de inmediato con aviso de seguridad perimetral.
-  - *6b. Doble clic rápido:* La segunda pulsación es ignorada por el bloqueo `disabled={isSubmitting}`, evitando duplicación de pedidos.
-* **Postcondición:** El pedido queda registrado en la base de datos con número de factura y la Directora/Consultora recibe la notificación.
+### CU-02: Autopedido Web con Aislamiento Geográfico Estricto
+- **Actor Principal:** Cliente Comprador (`ACT-01`).
+- **Flujo Principal:**
+  1. El cliente revisa su carrito, resuelve o confirma cualquier condición de combo (`PromoConditionBanner`) y abre `OrderCheckoutModal`.
+  2. Ingresa nombre, WhatsApp, selecciona **1° Ciudad / Municipio** y **2° Sector / Corregimiento exacto** (`CheckoutZoneSelector`) y acepta Habeas Data (Ley 1581).
+  3. El backend (`OrdersController.Create`) recalcula precios oficiales desde MySQL, descuenta stock y ejecuta `ZoneOrderAssignmentHelper.PickRotatingConsultantByZoneAsync`.
+  4. Si existe `?asesora=`, respeta a esa asesora; de lo contrario busca exclusivamente en `usuario_zonas_cobertura` para ese `zona_id` exacto entre trabajadoras activas con WhatsApp de mínimo 10 dígitos, o escala a Coordinación Central sin cruzar sectores.
+  5. Se genera el comprobante `FAC-YYYYMM-XXXX`, se notifica a la asesora (o coordinación) y se abre WhatsApp hacia `ConsultantPhone`.
 
----
+### CU-08: Importación Masiva (Escáner PDF Multi-Producto / Excel 27 Columnas)
+- **Actores:** Directora (`ACT-05`) o Asistente (`ACT-04`).
+- **Flujo Principal:**
+  1. Accede a `/admin/catalogo/importar` y carga la Cartilla PDF (y opcionalmente `Entrenos`) o la plantilla `.xlsx/.csv` de 27 columnas.
+  2. El motor valida que los archivos no estén invertidos, extrae SKUs multi-columna, marcadores `#1..#20` y precios compartidos (`c/u`), y guarda progreso en `IndexedDB`.
+  3. La tabla de revisión resalta filas `Nuevo` vs `Actualizará existente` (permitiendo omitir existentes en 1 clic) y bloquea publicar mientras haya alguna fila seleccionada con error obligatorio.
+  4. `POST /api/Catalog/products/batch` valida atómicamente todo el lote y realiza *upsert* idempotente en MySQL.
 
-### CU-03: Registrar Venta Directa y Gestión CRM
-* **Actor Principal:** Consultora Independiente (`ACT-02`).
-* **Precondición:** La consultora ha iniciado sesión en el portal (`/consultora/ventas`).
-* **Flujo Principal:**
-  1. La consultora presiona el botón "Registrar Venta Directa".
-  2. El sistema abre `DirectSaleModal.tsx` con dos pestañas de clienta: "Seleccionar de mi CRM" o "Nueva Clienta".
-  3. La consultora selecciona una clienta registrada (se cargan sus datos de teléfono y ciudad) o diligencia los datos de una nueva.
-  4. La consultora selecciona referencias del catálogo mediante el selector de productos, indicando las unidades vendidas.
-  5. El sistema calcula en tiempo real los subtotales por ítem y el monto total de la venta en COP.
-  6. La consultora selecciona el estado de pago inicial (`Pendiente`, `Abono Parcial`, `Pagado`).
-  7. La consultora confirma el registro.
-  8. El sistema asigna el siguiente número correlativo (`FAC-2026-XXX`), crea las líneas de detalle con `ON DELETE CASCADE` y actualiza la fecha de último contacto en el CRM.
-  9. El sistema abre automáticamente el modal de la factura (`InvoiceModal.tsx`) con opción de imprimir o enviar por WhatsApp.
-* **Postcondición:** La venta queda registrada bajo el ID de la consultora y suma al KPI de facturación de la campaña.
-
----
-
-### CU-05: Reasignación de Pedidos y Liquidación de la Red
-* **Actor Principal:** Directora / Administradora (`ACT-03`).
-* **Precondición:** La Directora está autenticada en `/admin/ventas`.
-* **Flujo Principal:**
-  1. La Directora visualiza la lista consolidada de todas las órdenes emitidas en la campaña.
-  2. En la fila del pedido, la Directora interactúa con el menú desplegable "Consultora Asignada".
-  3. Selecciona una nueva consultora activa de la red (ej. de `Yuli Cortés` a `Carolina Mejía`).
-  4. El sistema ejecuta una actualización atómica vía API (`PATCH /api/orders/{id}/assign`), actualizando `consultant_id` y `consultant_name`.
-  5. La Directora actualiza el estado de entrega a `Entregado` y el estado de cobro a `Pagado`.
-  6. Los KPIs y gráficas SVG del dashboard se recalculan instantáneamente reflejando el nuevo recaudo.
-* **Postcondición:** El pedido queda transferido a la nueva consultora para su despacho y cobro.
-
----
-
-### CU-07: Importación Masiva de Catálogo vía CSV
-* **Actor Principal:** Directora / Administradora (`ACT-03`).
-* **Precondición:** La Directora se encuentra en `/admin/catalogo`.
-* **Flujo Principal:**
-  1. La Directora presiona "Importar Catálogo CSV".
-  2. El sistema despliega `CatalogImportModal.tsx` con el botón "Descargar Plantilla Oficial CSV".
-  3. La Directora descarga la plantilla con las columnas reglamentarias (`code,name,category,price,originalPrice,image,description,badge,consultantTip`).
-  4. La Directora arrastra o selecciona su archivo `.csv` con las nuevas referencias de Yanbal.
-  5. El parser reactivo valida la estructura, descarta filas con errores de sintaxis y muestra una vista previa con el conteo de referencias detectadas.
-  6. La Directora presiona "Importar X Productos".
-  7. El sistema ejecuta `bulkAddProducts`, registrando los ítems en el catálogo con fallback editorial en sus claims PDP.
-* **Postcondición:** El catálogo digital queda actualizado al instante sin recargar la página.
-
----
-
-## 7. 🎯 Matriz de Trazabilidad (Requerimientos vs Casos de Uso)
-
-| Requerimiento Funcional | Casos de Uso que lo Satisfacen | Componente / Archivo Frontend | Controlador / Entidad Backend |
-| :--- | :---: | :--- | :--- |
-| **RF-01, RF-02, RF-03** | CU-01 | `ProductDermoTabs.tsx`, `ProductCard.tsx` | `ProductsController.cs`, `Product.cs` |
-| **RF-04** | CU-01 | `ProductPdpFields.tsx`, `ProductForm.tsx` | `ProductsController.cs` |
-| **RF-05, RF-06, RF-07, RF-08** | CU-02 | `CartDrawer.tsx`, `OrderCheckoutModal.tsx` | `OrdersController.cs`, `OrderDtos.cs` |
-| **RF-09, RF-10, RF-11** | CU-03 | `ConsultantSalesView.tsx`, `DirectSaleModal.tsx` | `OrdersController.cs`, `004_atomic_schema.sql` |
-| **RF-12, RF-13** | CU-04 | `InvoiceModal.tsx` | `OrdersController.cs`, `Order.cs` |
-| **RF-14** | CU-05 | `AdminSalesView.tsx` | `OrdersController.cs` (PATCH assign) |
-| **RF-15** | CU-06 | `DashboardCharts.tsx`, `AdminDashboardView.tsx`| `OrdersController.cs` (Metrics aggregation) |
-| **RF-16** | CU-07 | `CatalogImportModal.tsx`, `AdminCatalogView.tsx`| `ProductsController.cs` (Bulk POST) |
-| **RF-17, RF-20** | CU-08 | `JoinFlipCards.tsx`, `JoinForm.tsx`, `PrivacyModal.tsx` | `LeadsController.cs`, `003_sales.sql` |
-| **RF-19** | CU-09 | `OrderCheckoutModal.tsx`, `DirectSaleModal.tsx` | `OrdersController.cs` (Idempotency Key) |
+### CU-10: Reasignación Administrativa de Pedido y Despacho por WhatsApp
+- **Actores:** Directora (`ACT-05`) o Asistente (`ACT-04`).
+- **Flujo Principal:**
+  1. En `/admin/ventas`, selecciona una nueva consultora activa en el selector buscable de la fila del pedido.
+  2. `PATCH /api/Orders/{id}/assign` verifica que la consultora tenga WhatsApp válido (`>= 10` dígitos), actualiza el pedido, crea notificación interna `pedido_reasignado` y registra `REASIGNAR_PEDIDO` en `auditoria_eventos`.
+  3. La administradora pulsa **"Avisar al WhatsApp de asesora"** para enviarle inmediatamente el resumen del pedido al número actualizado.

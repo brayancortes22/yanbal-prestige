@@ -29,7 +29,8 @@ public record OrderDto(
     bool AcceptedHabeasData = true,
     string? CoverageZone = null,
     string? PromoAcknowledgmentsJson = null,
-    string? ConsultantPhone = null
+    string? ConsultantPhone = null,
+    string? CoverageZoneId = null
 );
 
 public record PaymentDto(
@@ -72,7 +73,9 @@ public record CreateOrderDto(
     string? TrapField = null,
     List<CreatePaymentDto>? Payments = null,
     [MaxLength(100)] string? CoverageZone = null,
-    [MaxLength(4000)] string? PromoAcknowledgmentsJson = null
+    [MaxLength(4000)] string? PromoAcknowledgmentsJson = null,
+    [MaxLength(50)] string? CoverageZoneId = null,
+    [MaxLength(50)] string? ReferredConsultantId = null
 );
 
 public record CreatePaymentDto(

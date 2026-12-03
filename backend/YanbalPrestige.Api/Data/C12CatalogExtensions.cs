@@ -31,16 +31,70 @@ public static class C12CatalogExtensions
             });
         }
 
-        if (!await context.CoverageZones.AnyAsync())
+        // Limpieza de zonas demo antiguas de otras ciudades (evaluada en memoria para compatibilidad EF Core MySQL).
+        var legacyDemoIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            await context.CoverageZones.AddRangeAsync(
-                new CoverageZone { Id = "zona-bog-norte", Name = "Zona 12 - Bogotá Norte", City = "Bogotá D.C.", Department = "Cundinamarca", Order = 1, IsActive = true },
-                new CoverageZone { Id = "zona-bog-suba", Name = "Zona 12 - Suba", City = "Bogotá D.C.", Department = "Cundinamarca", Order = 2, IsActive = true },
-                new CoverageZone { Id = "zona-bog-usaquen", Name = "Zona 12 - Usaquén", City = "Bogotá D.C.", Department = "Cundinamarca", Order = 3, IsActive = true },
-                new CoverageZone { Id = "zona-med", Name = "Zona 15 - Medellín", City = "Medellín", Department = "Antioquia", Order = 4, IsActive = true },
-                new CoverageZone { Id = "zona-env", Name = "Zona 15 - Envigado", City = "Envigado", Department = "Antioquia", Order = 5, IsActive = true },
-                new CoverageZone { Id = "zona-nacional", Name = "Otra ciudad / Cobertura Nacional", City = "Colombia", Department = "Nacional", Order = 99, IsActive = true }
-            );
+            "zona-bog-norte", "zona-bog-suba", "zona-bog-usaquen", "zona-med", "zona-env", "zona-nacional"
+        };
+        var allZones = await context.CoverageZones.ToListAsync();
+        var legacyRows = allZones.Where(z => legacyDemoIds.Contains(z.Id)).ToList();
+        if (legacyRows.Count > 0)
+        {
+            var allLinks = await context.UserCoverageZones.ToListAsync();
+            var legacyLinks = allLinks.Where(l => legacyDemoIds.Contains(l.ZoneId)).ToList();
+            if (legacyLinks.Count > 0)
+                context.UserCoverageZones.RemoveRange(legacyLinks);
+
+            context.CoverageZones.RemoveRange(legacyRows);
+            await context.SaveChangesAsync();
+            allZones = allZones.Where(z => !legacyDemoIds.Contains(z.Id)).ToList();
+        }
+
+        // Semilla inicial exclusiva para Neiva y El Caguán (Huila). Nuevos municipios se agregan desde Administración.
+        if (allZones.Count == 0)
+        {
+            var initialZones = new[]
+            {
+                new CoverageZone { Id = "zona-neiva-norte", Name = "Neiva - Zona Norte", City = "Neiva", Department = "Huila", ZoneType = "urbana", Order = 1, IsActive = true },
+                new CoverageZone { Id = "zona-neiva-centro", Name = "Neiva - Centro y Occidente", City = "Neiva", Department = "Huila", ZoneType = "urbana", Order = 2, IsActive = true },
+                new CoverageZone { Id = "zona-neiva-oriente", Name = "Neiva - Zona Oriente", City = "Neiva", Department = "Huila", ZoneType = "urbana", Order = 3, IsActive = true },
+                new CoverageZone { Id = "zona-neiva-sur", Name = "Neiva - Zona Sur", City = "Neiva", Department = "Huila", ZoneType = "urbana", Order = 4, IsActive = true },
+                new CoverageZone { Id = "zona-neiva-caguan", Name = "Corregimiento El Caguán", City = "Neiva", Department = "Huila", ZoneType = "rural", Order = 5, IsActive = true },
+            };
+            await context.CoverageZones.AddRangeAsync(initialZones);
+            await context.SaveChangesAsync();
+
+            // Vincular trabajadoras sembradas a sectores reales de Neiva y El Caguán
+            var seedAssignments = new Dictionary<string, (string ZoneLabel, string ZoneId)>
+            {
+                ["usr-consultant-carolina"] = ("Neiva - Zona Sur", "zona-neiva-sur"),
+                ["usr-leader-andrea"] = ("Neiva - Centro y Occidente", "zona-neiva-centro"),
+                ["usr-consultant-paula"] = ("Neiva - Zona Norte", "zona-neiva-norte"),
+                ["usr-consultant-diana"] = ("Corregimiento El Caguán", "zona-neiva-caguan"),
+            };
+            var allUsers = await context.Users.ToListAsync();
+            var existingUserLinks = await context.UserCoverageZones.ToListAsync();
+            foreach (var u in allUsers)
+            {
+                if (u.Id == "usr-director-yuli" && u.Zone.StartsWith("Zona 12", StringComparison.OrdinalIgnoreCase))
+                    u.Zone = "Neiva - Coordinación Central";
+                if (u.Id == "usr-assistant-laura" && u.Zone.StartsWith("Zona 12", StringComparison.OrdinalIgnoreCase))
+                    u.Zone = "Sede Neiva";
+                if (seedAssignments.TryGetValue(u.Id, out var map))
+                {
+                    if (u.Zone.StartsWith("Zona ", StringComparison.OrdinalIgnoreCase))
+                        u.Zone = map.ZoneLabel;
+                    if (!existingUserLinks.Any(l => l.UserId == u.Id && l.ZoneId == map.ZoneId))
+                    {
+                        await context.UserCoverageZones.AddAsync(new UserCoverageZone
+                        {
+                            UserId = u.Id,
+                            ZoneId = map.ZoneId,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+            }
         }
 
         await context.SaveChangesAsync();

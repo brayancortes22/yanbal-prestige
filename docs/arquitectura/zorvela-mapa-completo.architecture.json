@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ZORVELA — Flujo Operativo y Brechas Actuales",
+    "quality_profile": "showcase",
+    "viewBox": [1320, 610],
+    "views": [
+      {
+        "id": "flujo-cliente",
+        "label": "1. Compra Web",
+        "focus": ["vercel_prod", "storefront", "edge_security", "dotnet_api", "mysql_db", "whatsapp_bridge"],
+        "note": "El cliente explora 423 SKUs C12, registra su pedido con rotación por zona en MySQL y abre el chat de la consultora asignada."
+      },
+      {
+        "id": "portales-internos",
+        "label": "2. CRM y Admin",
+        "focus": ["consultant_crm", "admin_cms", "edge_security", "dotnet_api", "mysql_db", "ai_extractor"],
+        "note": "CRM dérmico con simulador Ganamás, CMS editorial, Excel de 27 columnas y escáner de cartilla PDF en 2 pasadas."
+      },
+      {
+        "id": "despliegue-actual",
+        "label": "3. Despliegue",
+        "focus": ["vercel_prod", "storefront", "dotnet_api", "mysql_db", "vps_cloud"],
+        "note": "Frontend publicado en Vercel (main); API .NET 10 y MySQL 8 operan hoy en local a la espera de contratar el VPS."
+      },
+      {
+        "id": "pendientes-brechas",
+        "label": "4. Qué NO hay",
+        "focus": ["whatsapp_bridge", "online_payments", "vps_cloud", "ai_extractor", "yanbal_sync"],
+        "note": "Pendientes de infraestructura (VPS/llaves) o fuera de alcance (Wompi/PSE, Facturación DIAN, SMTP y ERP Yanbal)."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "vercel_prod",
+      "type": "cloud",
+      "label": "Vercel + GitHub",
+      "sublabel": "Activo: SPA en main (3 ramas)",
+      "tag": "ACTIVO CLOUD",
+      "brand": "vercel",
+      "pos": [36, 36],
+      "size": [232, 76]
+    },
+    {
+      "id": "consultant_crm",
+      "type": "frontend",
+      "label": "Portal Consultora y CRM",
+      "sublabel": "Activo: alergias, ventas y Ganamás",
+      "tag": "ACTIVO",
+      "brand": "react",
+      "pos": [374, 36],
+      "size": [232, 76]
+    },
+    {
+      "id": "admin_cms",
+      "type": "frontend",
+      "label": "Panel Directora y Cargues",
+      "sublabel": "Activo: PDF #1..20, Excel 27 cols",
+      "tag": "ACTIVO",
+      "brand": "react",
+      "pos": [712, 36],
+      "size": [232, 76]
+    },
+    {
+      "id": "ai_extractor",
+      "type": "external",
+      "label": "IA Multimodal PDF",
+      "sublabel": "Código listo: falta API Key",
+      "tag": "OPCIONAL",
+      "brand": "google-gemini",
+      "pos": [1050, 36],
+      "size": [232, 76]
+    },
+    {
+      "id": "storefront",
+      "type": "frontend",
+      "label": "Tienda Pública ZORVELA",
+      "sublabel": "Activo: 423 SKUs, PDP zoom, Tips",
+      "tag": "ACTIVO",
+      "brand": "react",
+      "pos": [36, 238],
+      "size": [232, 80]
+    },
+    {
+      "id": "edge_security",
+      "type": "security",
+      "label": "Blindaje Anti-Bots y JWT",
+      "sublabel": "Activo: BotFilter, IP limit, Honeypot",
+      "tag": "ACTIVO",
+      "brand": "cloudflare",
+      "pos": [374, 238],
+      "size": [232, 80]
+    },
+    {
+      "id": "dotnet_api",
+      "type": "backend",
+      "label": "API .NET 10 Web API",
+      "sublabel": "Local OK: 14 controllers, SKU 409",
+      "tag": "LOCAL OK",
+      "brand": "dotnet",
+      "pos": [712, 238],
+      "size": [232, 80]
+    },
+    {
+      "id": "mysql_db",
+      "type": "database",
+      "label": "MySQL 8.0 + Media WebP",
+      "sublabel": "Local OK: 20 tablas 3NF y backups",
+      "tag": "LOCAL OK",
+      "brand": "mysql",
+      "pos": [1050, 238],
+      "size": [232, 80]
+    },
+    {
+      "id": "whatsapp_bridge",
+      "type": "external",
+      "label": "Puente WhatsApp Estricto",
+      "sublabel": "Activo: sector exacto o ?asesora=",
+      "tag": "SEMI-MANUAL",
+      "brand": "whatsapp",
+      "pos": [36, 444],
+      "size": [232, 76]
+    },
+    {
+      "id": "online_payments",
+      "type": "external",
+      "label": "Pasarela Pagos / DIAN / SMTP",
+      "sublabel": "No hay: Wompi, FEV ni email auto",
+      "tag": "NO HAY",
+      "pos": [374, 444],
+      "size": [232, 76]
+    },
+    {
+      "id": "vps_cloud",
+      "type": "cloud",
+      "label": "VPS Producción + Dominio .co",
+      "sublabel": "No hay: API/BD aún no en nube",
+      "tag": "PENDIENTE",
+      "pos": [712, 444],
+      "size": [232, 76]
+    },
+    {
+      "id": "yanbal_sync",
+      "type": "external",
+      "label": "ERP Yanbal / Guías Envío",
+      "sublabel": "No hay: sin API oficial corporativa",
+      "tag": "NO HAY",
+      "pos": [1050, 444],
+      "size": [232, 76]
+    }
+  ],
+  "connections": [
+    { "id": "vercel-to-store", "from": "vercel_prod", "to": "storefront", "label": "sirve SPA", "fromSide": "bottom", "toSide": "top", "labelAt": [152, 175] },
+    { "id": "store-to-sec", "from": "storefront", "to": "edge_security", "label": "HTTPS / pedido", "variant": "emphasis" },
+    { "id": "crm-to-sec", "from": "consultant_crm", "to": "edge_security", "label": "JWT ventas", "fromSide": "bottom", "toSide": "top", "labelAt": [490, 175] },
+    { "id": "sec-to-api", "from": "edge_security", "to": "dotnet_api", "label": "REST validado", "variant": "security" },
+    { "id": "admin-to-api", "from": "admin_cms", "to": "dotnet_api", "label": "CMS y lotes", "fromSide": "bottom", "toSide": "top", "labelAt": [828, 175] },
+    { "id": "admin-to-ai", "from": "admin_cms", "to": "ai_extractor", "label": "PDF IA opc.", "variant": "dashed" },
+    { "id": "ai-to-db", "from": "ai_extractor", "to": "mysql_db", "label": "caché SHA-256", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelAt": [1166, 175] },
+    { "id": "api-to-db", "from": "dotnet_api", "to": "mysql_db", "label": "EF Core 3NF", "variant": "emphasis" },
+    { "id": "store-to-wa", "from": "storefront", "to": "whatsapp_bridge", "label": "abre chat zona", "variant": "emphasis", "fromSide": "bottom", "toSide": "top", "labelAt": [152, 381] },
+    { "id": "wa-to-pay", "from": "whatsapp_bridge", "to": "online_payments", "label": "cobro externo", "variant": "dashed" },
+    { "id": "api-to-vps", "from": "dotnet_api", "to": "vps_cloud", "label": "falta deploy", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelAt": [828, 381] },
+    { "id": "db-to-yanbal", "from": "mysql_db", "to": "yanbal_sync", "label": "sin sync externo", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelAt": [1166, 381] }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Ya Construido y Operativo",
+      "items": [
+        "Catálogo C12 (423 SKUs), rotación por zona y carrito a WhatsApp.",
+        "6 roles JWT, CRM dérmico/Ganamás, CMS, PDF #1..20, Excel 27 cols y 409."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Listo en Código (Falta Activar)",
+      "items": [
+        "API .NET 10 + MySQL 8 hoy en local: falta contratar VPS y dominio .co.",
+        "Turnstile anti-bots e IA PDF (Gemini/Claude/OpenAI) listos para poner Key."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Lo que NO Tiene Hoy",
+      "items": [
+        "Sin pasarela Wompi/PSE, sin Factura Electrónica DIAN ni correo SMTP.",
+        "Sin WhatsApp Cloud Bot, sin Google OAuth ni conexión al ERP de Yanbal."
+      ]
+    }
+  ]
+}

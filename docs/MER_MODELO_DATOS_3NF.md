@@ -8,11 +8,17 @@
 ```mermaid
 erDiagram
     CATEGORIAS_PRODUCTO ||--o{ PRODUCTOS : clasifica
+    CAMPANAS ||--o{ PRODUCTOS : agrupa_temporada
+    PRODUCTOS ||--o{ PRODUCTOS_RELACIONADOS : sugiere
+    ZONAS_COBERTURA ||--o{ USUARIO_ZONAS_COBERTURA : delimita
+    USUARIOS ||--o{ USUARIO_ZONAS_COBERTURA : cubre_sector
+    ZONAS_COBERTURA ||--o{ PEDIDOS : ubica_entrega
     USUARIOS ||--o{ USUARIOS : "lidera equipo"
     USUARIOS ||--o{ CLIENTES_CONSULTORA : atiende
     USUARIOS ||--o{ PEDIDOS : vende
-    USUARIOS ||--o{ PEDIDOS : "registra pago"
     USUARIOS ||--o{ PINES_RESTABLECIMIENTO : solicita
+    USUARIOS ||--o{ NOTIFICACIONES_SISTEMA : recibe
+    USUARIOS ||--o{ AUDITORIA_EVENTOS : ejecuta
     CLIENTES_CONSULTORA ||--o{ PEDIDOS : compra
     PEDIDOS ||--|{ PEDIDO_ITEMS : contiene
     PRODUCTOS ||--o{ PEDIDO_ITEMS : aparece_en
@@ -24,21 +30,55 @@ erDiagram
         int orden
         bool activa
     }
+    CAMPANAS {
+        varchar id PK
+        varchar codigo UK
+        varchar nombre
+        datetime fecha_inicio
+        datetime fecha_fin
+        bool activa
+        bool desactivar_al_vencer
+    }
     PRODUCTOS {
         varchar id PK
         varchar codigo UK
         varchar nombre
         varchar categoria FK
+        varchar campana_id FK
         decimal precio
-        decimal precio_original
+        decimal precio_capitalizacion
+        int stock
+        bool es_permanente
         bool activo
+    }
+    PRODUCTOS_RELACIONADOS {
+        varchar id PK
+        varchar producto_id FK
+        varchar relacionado_id FK
+        varchar motivo
+    }
+    ZONAS_COBERTURA {
+        varchar id PK
+        varchar nombre UK
+        varchar ciudad
+        varchar departamento
+        varchar tipo_zona "urbana, periferica, rural, municipio"
+        varchar lider_responsable_id FK
+        varchar whatsapp_respaldo
+        varchar ultima_consultora_id
+        bool activa
+    }
+    USUARIO_ZONAS_COBERTURA {
+        varchar usuario_id PK_FK
+        varchar zona_id PK_FK
+        datetime creado_en
     }
     USUARIOS {
         varchar id PK
         varchar correo UK
-        varchar password_hash
-        tinyint rol "1 Directora, 2 Consultora, 3 Cliente, 4 Líder, 5 Asistente"
-        varchar lider_id FK "líder a cargo de la consultora"
+        varchar telefono "WhatsApp >=10 dig en ventas"
+        tinyint rol "1 Dir, 2 Cons, 3 Cli, 4 Lid, 5 Asis, 6 Dev"
+        varchar lider_id FK
         bool activo
     }
     CLIENTES_CONSULTORA {
@@ -47,12 +87,15 @@ erDiagram
         varchar nombre_completo
         varchar telefono
         varchar tipo_piel
+        text alergias
     }
     PEDIDOS {
         varchar id PK
         varchar numero_factura UK
         varchar cliente_id FK
         varchar consultora_id FK
+        varchar zona_id FK
+        varchar zona_cobertura
         decimal total
         varchar estado_pago
         varchar estado_entrega
@@ -79,6 +122,30 @@ erDiagram
         varchar pin_codigo "hash PBKDF2"
         datetime expira_en
         bool usado
+    }
+    NOTIFICACIONES_SISTEMA {
+        varchar id PK
+        varchar usuario_id FK
+        varchar rol_destino
+        varchar tipo
+        bool leida
+    }
+    AUDITORIA_EVENTOS {
+        bigint id PK
+        varchar actor_id
+        varchar accion
+        varchar entidad
+        datetime creado_en
+    }
+    PDF_AI_EXTRACCION_CACHE {
+        varchar page_hash PK
+        varchar provider_model
+        longtext response_json
+    }
+    CONFIGURACION_MANTENIMIENTO {
+        int id PK
+        bool activo
+        varchar mensaje
     }
 ```
 
@@ -265,3 +332,11 @@ Migraciones acumulativas aplicadas en `database/006_support_developer_role.sql`,
 
 - `pdf_ai_extraccion_cache`: almacena el resultado estructurado por página (`hash_pagina` `VARCHAR(64) PK`, `proveedor`, `modelo`, `numero_pagina`, `respuesta_json`, `creado_en`) para no volver a consumir cuota de proveedores LLM (`Gemini`, `Anthropic`, `OpenAI`) al re-escanear páginas idénticas.
 - `productos.codigo` (`uk_productos_codigo`): clave candidata única para códigos SKU desde `1` hasta `50` caracteres (soportando SKUs Yanbal de 1 dígito como `3, 7, 8`). En escritura manual (`POST /api/Catalog/products`), `CatalogController` protege contra sobrescrituras accidentales devolviendo `HTTP 409 Conflict` si el SKU pertenece a otro `id`; en cargues masivos (`POST /api/Catalog/products/batch`), `CatalogService.SaveProductAsync` ejecuta upsert idempotente por `Code`.
+
+### 8.4 Aislamiento Geográfico Estricto de Sectores y WhatsApp (`usuario_zonas_cobertura` · Migración `008`)
+
+- **Problema eliminado:** Comparar `usuarios.zona` por texto libre (`Contains("Neiva")`) o caer al listado global de consultoras podía cruzar pedidos urbanos (ej. `Neiva - Sur`) con corregimientos periféricos/rurales del mismo municipio (`Corregimiento El Caguán`).
+- **Solución relacional 3NF (`database/008_strict_zone_whatsapp_routing.sql` + `SchemaMigrator.cs`):**
+  - `usuario_zonas_cobertura (usuario_id PK/FK, zona_id PK/FK, creado_en)`: vincula cada consultora o líder únicamente a los sectores exactos que realmente atiende.
+  - `zonas_cobertura` incorpora `tipo_zona` (`urbana | periferica | rural | municipio`), `lider_responsable_id` y `whatsapp_respaldo`; `pedidos` incorpora `zona_id`.
+  - `ZoneOrderAssignmentHelper` exige número de WhatsApp válido (`>= 10` dígitos), respeta enlaces personales `?asesora=`, rota *Round-Robin* exclusivamente dentro del `zona_id` exacto y, si el sector tiene `0` asesoras activas, escala a la Líder responsable del sector o a la Directora Central (nunca a trabajadoras de otras zonas).

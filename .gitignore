@@ -26,6 +26,7 @@ Thumbs.db
 cap_*.png
 cap_*.jpeg
 .qa/
+*.visual-check.*
 
 # Respaldos SQL locales, cargas de usuario en runtime y cartillas confidenciales
 docs/backups/
