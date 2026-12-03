@@ -21,7 +21,7 @@ export const AdminNav: React.FC = () => {
     { to: '/admin/ventas', label: 'Ventas & Facturas', icon: ShoppingBag, roles: TEAM_VIEW },
     { to: '/admin/catalogo', label: 'Catálogo & SKU', icon: Package, roles: TEAM_VIEW },
     { to: '/admin/contenido', label: 'Contenido CMS', icon: FileText, roles: CONTENT_ROLES },
-    { to: '/admin/anuncios', label: 'Anuncios & Campaña', icon: Megaphone, roles: CONTENT_ROLES },
+    { to: '/admin/anuncios', label: 'Anuncios & Zonas', icon: Megaphone, roles: CONTENT_ROLES },
     { to: '/admin/usuarios', label: 'Equipo & Roles', icon: Users, roles: LEADERSHIP },
     { to: '/admin/prospectos', label: 'Prospectos Únete', icon: UserCheck, roles: CONTENT_ROLES },
     { to: '/admin/mantenimiento', label: 'Mantenimiento', icon: ShieldCheck, roles: LEADERSHIP },

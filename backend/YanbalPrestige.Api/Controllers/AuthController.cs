@@ -104,7 +104,7 @@ public class AuthController : ControllerBase
             return Ok(users);
 
         if (User.IsInRole(AuthRoles.Assistant))
-            return Ok(users.Select(u => new { u.Id, u.FullName, u.Email, u.Role, u.Phone, u.Zone, u.IsActive, u.LeaderId }));
+            return Ok(users.Select(u => new { u.Id, u.FullName, u.Email, u.Role, u.Phone, u.Zone, u.CoverageZoneIds, u.IsActive, u.LeaderId }));
 
         var currentId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -139,6 +139,17 @@ public class AuthController : ControllerBase
             !System.Text.RegularExpressions.Regex.IsMatch(cleanPhone, @"^[0-9+\s()-]{7,30}$"))
         {
             return BadRequest(new { message = "El número de WhatsApp/teléfono no tiene un formato válido." });
+        }
+
+        var phoneDigits = new string(cleanPhone.Where(char.IsDigit).ToArray());
+        if (userDto.IsActive &&
+            (userDto.Role == UserRole.Consultant || userDto.Role == UserRole.Leader) &&
+            phoneDigits.Length < 10)
+        {
+            return BadRequest(new
+            {
+                message = "Las consultoras y líderes activas deben tener un número de WhatsApp válido (mínimo 10 dígitos) para recibir pedidos de su zona."
+            });
         }
 
         if (!Enum.IsDefined(typeof(UserRole), userDto.Role))

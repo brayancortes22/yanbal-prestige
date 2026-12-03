@@ -35,6 +35,8 @@ export interface AppUser {
   documentId: string; // Cédula de Ciudadanía para autodesbloqueo
   phone: string;
   zone: string;
+  /** IDs exactos de zonas asignadas en usuario_zonas_cobertura (3NF). */
+  coverageZoneIds?: string[];
   active: boolean;
   /** Líder de zona al que reporta una consultora (jerarquía de la red). */
   leaderId?: string;
@@ -275,11 +277,17 @@ export interface CampaignItem {
   autoDeactivateOnEnd: boolean;
 }
 
+export type CoverageZoneType = 'urbana' | 'periferica' | 'rural' | 'municipio';
+
 export interface CoverageZoneItem {
   id: string;
   name: string;
   city: string;
   department: string;
+  zoneType?: CoverageZoneType;
+  responsibleLeaderId?: string | null;
+  fallbackWhatsapp?: string | null;
+  activeConsultantCount?: number;
   isActive: boolean;
   lastAssignedConsultantId?: string | null;
   order: number;
@@ -401,6 +409,8 @@ export interface Order {
   source: OrderSource;
   notes?: string;
   coverageZone?: string;
+  coverageZoneId?: string;
+  referredConsultantId?: string;
   promoAcknowledgments?: PromoAcknowledgment[];
   /** Historial de pagos y abonos aplicados al pedido. */
   payments?: PaymentRecord[];

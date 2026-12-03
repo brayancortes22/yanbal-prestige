@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
     public DbSet<CoverageZone> CoverageZones => Set<CoverageZone>();
+    public DbSet<UserCoverageZone> UserCoverageZones => Set<UserCoverageZone>();
     public DbSet<RelatedProduct> RelatedProducts => Set<RelatedProduct>();
     public DbSet<SystemNotification> Notifications => Set<SystemNotification>();
     public DbSet<User> Users => Set<User>();
@@ -67,6 +68,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<CoverageZone>()
             .HasIndex(z => z.Name)
             .IsUnique();
+
+        modelBuilder.Entity<UserCoverageZone>()
+            .HasKey(uz => new { uz.UserId, uz.ZoneId });
+
+        modelBuilder.Entity<UserCoverageZone>()
+            .HasIndex(uz => uz.ZoneId);
 
         modelBuilder.Entity<RelatedProduct>()
             .HasIndex(r => new { r.ProductId, r.RelatedId })

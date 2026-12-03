@@ -65,7 +65,8 @@ Desarrollado bajo la metodología **Ciclo Completo bscl**, estándar estético *
 - **Identidad ZORVELA, Campañas Temporales y Control de Stock**:
   - Catálogo oficial con 8 categorías, promociones (`combo`, `2x1`, `con_obsequio`, `descuento`), variantes dinámicas, preguntas de asesoría, relaciones entre productos (`productos_relacionados`), reloj de campaña vigente y desactivación automática de referencias temporales al vencer su campaña (`CampaignLifecycleWorker`).
   - Vitrina pública limpia para el comprador final (sin botones ni modales de `"Pedir desde el Catálogo"`, rechazando `pedido_catalogo` en API) y bloqueo estricto de fechas pasadas en eventos, campañas y anuncios.
-- **Zonas de Cobertura, Rotación Automática y Notificaciones**: cada pedido web exige zona de cobertura, rota automáticamente entre consultoras activas de esa zona (`zonas_cobertura`), notifica a la consultora y a su líder de zona (`NotificationBell`) y se gestiona desde `/admin/anuncios`.
+- **Zonas de Cobertura con Aislamiento Geográfico Estricto, Link Propio (`?asesora=`) y WhatsApp Verificado**: cada sector se clasifica (`urbana`, `periferica`, `rural`, `municipio`) y se vincula en 3FN (`usuario_zonas_cobertura`) con las trabajadoras que realmente lo cubren (evitando cruces entre sectores urbanos y corregimientos como *Neiva - Sur* vs *El Caguán*). Por defecto inicia habilitado únicamente **Neiva y Corregimiento El Caguán (Huila)**, con gestión independiente en `/admin/anuncios` (`?tab=anuncios | campanas | municipios`) en **formato de tabla** (`AdminCampaignsTableSection.tsx`, `AdminZonesTableSection.tsx`) para habilitar nuevos municipios en 1 clic, pausar/activar sectores (`PATCH /api/Zones/{id}/toggle`) y eliminar registros (`DELETE /api/Zones/{id}`). Si un sector no tiene asesora disponible, escala únicamente a su Líder responsable o a Coordinación Central; además, cada consultora cuenta con enlace propio (`/catalogo?asesora=`) para atender directo a sus clientas.
+- **Carga Progresiva en Catálogo Público (`/catalogo`)**: paginación reemplazada por botón **"Cargar más productos"** en tandas de `12` (`CatalogLoadMoreBar.tsx`), preservando la posición del scroll al explorar los `423` SKUs activos y manteniendo la semilla `C12CatalogSeed` segura cuando ya existen productos importados en MySQL.
 - **CRM de Campo, Venta Guiada (`/consultora/ventas/nueva`) y Simulador Ganamás**: ficha de clientas con alergias/sensibilidades, subtono de piel (`C`/`N`/`F`), tipo de cabello, talla de anillo y preferencias; panel inteligente `SaleAdvisorPanel` con alertas médicas y recomendaciones en 1 clic, más simulador privado de escalas C12 (`25%–35%` y niveles `Ganamás`).
 - **Páginas Dedicadas de Importación Masiva (`/admin/catalogo/importar` y `/admin/usuarios/importar`)**:
   - **Plantilla Excel / CSV de Catálogo (27 columnas C12, retrocompatible con 18)**: soporta línea interna, contenido neto, unidad legal (`ml`/`g`), página de cartilla, precio privado de capitalización, matriz de variantes con SKU propio (`Label:SKU`), condición de combo, advertencias clínicas e imágenes por URL o pegadas.
@@ -85,6 +86,8 @@ Ajuste legal y fiscal de comprobantes internos (DIAN Colombia) en
 [`docs/AJUSTE_FISCAL_COMPROBANTES_2026-11-14.md`](docs/AJUSTE_FISCAL_COMPROBANTES_2026-11-14.md).
 Detalle completo de roles, pagos y búsqueda en
 [`docs/ROLES_PAGOS_BUSQUEDA_E_IMPORTACION.md`](docs/ROLES_PAGOS_BUSQUEDA_E_IMPORTACION.md).
+Especificación de Requerimientos (SRS v3.0) y Casos de Uso en
+[`docs/SRS_REQUERIMIENTOS_CASOS_DE_USO_YANBAL_PRESTIGE.md`](docs/SRS_REQUERIMIENTOS_CASOS_DE_USO_YANBAL_PRESTIGE.md).
 Modelo Entidad-Relación 3NF canónico y migraciones en
 [`docs/MER_MODELO_DATOS_3NF.md`](docs/MER_MODELO_DATOS_3NF.md).
 Estado de la conexión local en
@@ -117,17 +120,17 @@ yanbal-prestige/
 ├── frontend/                     # Aplicación SPA en React 19 + TypeScript + Vite
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── admin/            # AdminNav.tsx (Navegación centralizada de páginas de administración)
+│   │   │   ├── admin/            # AdminNav.tsx, tables & modals de campañas/zonas y anuncios
 │   │   │   ├── consultant/       # ConsultantNav.tsx (Navegación del portal de consultora)
 │   │   │   ├── auth/             # ProtectedRoute.tsx (Guarda de seguridad en rutas privadas)
 │   │   │   ├── common/           # Header con anuncio dinámico MAYA y Footer con iconos SVGL
-│   │   │   ├── cart/             # CartDrawer.tsx (Slide-over con checkout a WhatsApp)
+│   │   │   ├── cart/             # CartDrawer, CheckoutZoneSelector, OrderCheckoutModal
 │   │   │   ├── home/             # HeroSlider, LineAccordion (Ultraprotección), Videos
-│   │   │   ├── catalog/          # CatalogFilters, ProductCard, ProductModal
+│   │   │   ├── catalog/          # CatalogFilters, ProductCard, CatalogLoadMoreBar, ProductModal
 │   │   │   └── join/             # JoinForm.tsx (Honeypot + Ley 1581 Habeas Data)
 │   │   ├── views/                # Vistas SPA independientes (Anti-Modales Centralizadas)
 │   │   │   ├── HomeView.tsx      # Vista Inicio
-│   │   │   ├── CatalogView.tsx   # Vista Catálogo dedicada con filtros y paginación
+│   │   │   ├── CatalogView.tsx   # Vista Catálogo dedicada con filtros y "Cargar más productos"
 │   │   │   ├── AboutView.tsx     # Vista Quiénes Somos (Bento Grid)
 │   │   │   ├── EventsView.tsx    # Vista Agenda y Talleres de Automaquillaje
 │   │   │   ├── JoinView.tsx      # Vista Sé Consultora
@@ -136,7 +139,7 @@ yanbal-prestige/
 │   │   │   │   ├── AdminLoginView.tsx         # Login por correo con redirección por rol
 │   │   │   │   ├── AdminDashboardView.tsx     # Métricas y KPIs de ventas de campaña
 │   │   │   │   ├── AdminCatalogView.tsx       # Catálogo con Códigos SKU y Paginación
-│   │   │   │   ├── AdminAnnouncementsView.tsx # Gestión de anuncios y banners de campaña
+│   │   │   │   ├── AdminAnnouncementsView.tsx # 3 apartados (?tab=anuncios|campanas|municipios) + tablas CRUD
 │   │   │   │   ├── AdminUsersView.tsx         # Equipo, roles y desbloqueo de PINs OTP
 │   │   │   │   └── AdminLeadsView.tsx         # Bandeja de aspirantes de Únete
 │   │   │   ├── consultant/       # Páginas Centralizadas de Consultora
@@ -273,6 +276,7 @@ Entidades de EF Core en `backend/YanbalPrestige.Api/Entities`:
 | `database/002_cms_tips.sql` | Crea `cms_tips` e índice `(activo, orden)` (idempotente) |
 | `database/006_support_developer_role.sql` | Habilita rol `6` (`Developer` / soporte técnico) en `chk_usuarios_rol` |
 | `database/007_campaigns_zones_promos_alerts.sql` | Crea `campanas`, `zonas_cobertura`, `productos_relacionados` y `notificaciones_sistema` (también aplicado automáticamente al arrancar por `SchemaMigrator.cs`) |
+| `database/008_strict_zone_whatsapp_routing.sql` | Crea tabla puente 3FN `usuario_zonas_cobertura` y columnas de aislamiento geográfico (`tipo_zona`, `lider_responsable_id`, `whatsapp_respaldo`, `pedidos.zona_id`) |
 
 En una base vacía no hace falta: EF crea todo desde las entidades. Para una base con datos, ejecutar el script antes de desplegar la versión que incluye `TipsController`.
 

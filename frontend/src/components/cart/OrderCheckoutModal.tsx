@@ -11,14 +11,9 @@ import {
   formatConstanciaNote,
 } from '../../utils/promoConditions';
 import { PromoConditionBanner } from './PromoConditionBanner';
+import { CheckoutZoneSelector } from './CheckoutZoneSelector';
 import { isValidEmail, isValidPhone } from '../../utils/formValidators';
-
-function normalizeWhatsappNumber(raw?: string | null): string {
-  const digits = (raw || '').replace(/\D/g, '');
-  if (digits.length === 10 && digits.startsWith('3')) return `57${digits}`;
-  if (digits.length >= 11) return digits;
-  return BRAND_CONFIG.whatsappFallback;
-}
+import { getReferredConsultantId, normalizeWhatsappNumber } from '../../utils/referralTracker';
 
 interface OrderCheckoutModalProps {
   isOpen: boolean;
@@ -41,6 +36,8 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [documentId, setDocumentId] = useState('');
+  const [selectedCity, setSelectedCity] = useState('');
+  const [coverageZoneId, setCoverageZoneId] = useState('');
   const [coverageZone, setCoverageZone] = useState('');
   const [city, setCity] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
@@ -77,11 +74,20 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
 
   if (!isOpen) return null;
 
-  const defaultConsultant = users.find((u) => u.active && u.role === 'CONSULTORA') || users[0] || {
-    id: 'usr-2',
-    name: 'Carolina Mejía',
-    phone: BRAND_CONFIG.whatsappFallback,
-  };
+  const referredId = getReferredConsultantId();
+  const referredConsultant = referredId
+    ? users.find((u) => u.active && u.id === referredId) || null
+    : null;
+
+  const defaultConsultant =
+    referredConsultant ||
+    users.find((u) => u.active && u.role === 'DIRECTORA') ||
+    users.find((u) => u.active && u.role === 'CONSULTORA') ||
+    users[0] || {
+      id: 'usr-director-yuli',
+      name: 'Coordinación Zorvela',
+      phone: BRAND_CONFIG.whatsappFallback,
+    };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,14 +111,13 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
       reportValidationError('El correo electrónico para la factura no tiene un formato válido.');
       return;
     }
-    if (zones.length > 0 && !coverageZone.trim()) {
-      reportValidationError('Selecciona tu zona de cobertura para asignar tu asesora.');
+    const activeZonesList = zones.filter((z) => z.isActive);
+    if (activeZonesList.length > 0 && !coverageZoneId) {
+      reportValidationError('Selecciona el sector o corregimiento habilitado donde recibirás tu pedido.');
       return;
     }
-    if (city.trim().length < 2) {
-      reportValidationError('Ingresa la ciudad o municipio de entrega.');
-      return;
-    }
+    const chosenZoneObj = activeZonesList.find((z) => z.id === coverageZoneId);
+    const effectiveCity = chosenZoneObj?.city || selectedCity.trim() || city.trim() || 'Neiva';
 
     // 2. Validación de Ley 1581 (Habeas Data) y Constancia de Promo
     if (!acceptedHabeasData) {
@@ -153,7 +158,7 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
         invoiceNumber,
         clientName: fullName.trim(),
         clientPhone: phone.trim(),
-        clientCity: city.trim(),
+        clientCity: effectiveCity,
         clientAddress: address.trim(),
         clientEmail: email.trim(),
         clientDocumentId: documentId.trim(),
@@ -165,7 +170,9 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
         paymentStatus: 'pendiente',
         deliveryStatus: 'preparacion',
         source: 'web_catalogo',
-        coverageZone: coverageZone || city.trim(),
+        coverageZone: coverageZone || effectiveCity,
+        coverageZoneId: coverageZoneId || undefined,
+        referredConsultantId: referredId || undefined,
         promoAcknowledgments: promoRecords,
         notes: [
           '[PEDIDO WEB TIENDA]',
@@ -340,70 +347,54 @@ export const OrderCheckoutModal: React.FC<OrderCheckoutModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-stone-700 font-semibold mb-1">Zona de Cobertura *</label>
-                <select
-                  required={zones.length > 0}
-                  value={coverageZone}
-                  onChange={(e) => {
-                    const selected = e.target.value;
-                    setCoverageZone(selected);
-                    const matched = zones.find((z) => z.name === selected);
-                    if (matched && !city.trim()) setCity(matched.city);
-                  }}
-                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:border-orange-500 focus:outline-none"
-                >
-                  <option value="">Selecciona tu zona de entrega</option>
-                  {zones.map((z) => (
-                    <option key={z.id} value={z.name}>
-                      {z.name} ({z.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-stone-700 font-semibold mb-1">Ciudad / Municipio *</label>
+                <label className="block text-stone-700 font-semibold mb-1">Barrio / Vereda específica</label>
                 <input
                   type="text"
-                  required
-                  placeholder="Ej. Bogotá D.C."
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:border-orange-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-stone-700 font-semibold mb-1">Barrio / Localidad</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Chapinero"
+                  placeholder="Ej. Cándido, Las Palmas..."
                   value={neighborhood}
                   onChange={(e) => setNeighborhood(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:border-orange-500 focus:outline-none"
                 />
               </div>
+            </div>
+
+            <CheckoutZoneSelector
+              zones={zones}
+              selectedCity={selectedCity}
+              selectedZoneId={coverageZoneId}
+              referredConsultant={referredConsultant}
+              onSelectCity={(nextCity) => {
+                setSelectedCity(nextCity);
+                setCoverageZoneId('');
+                setCoverageZone('');
+              }}
+              onSelectZone={(z) => {
+                setCoverageZoneId(z?.id || '');
+                setCoverageZone(z?.name || '');
+                if (z?.city) setCity(z.city);
+              }}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-stone-700 font-semibold mb-1">Código postal</label>
                 <PostalCodeField
                   value={postalCode}
                   onChange={setPostalCode}
                   className="px-3.5 py-2"
-                  placeholder="Ej. 110221"
+                  placeholder="Ej. 410001"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="block text-stone-700 font-semibold mb-1">Dirección de Despacho</label>
-              <input
-                type="text"
-                placeholder="Calle 127 # 15-42 Apto 402"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:border-orange-500 focus:outline-none"
-              />
-              <p className="mt-1 text-[10px] text-stone-400">
-                Usaremos el correo para enviarte la factura y el WhatsApp para coordinar la entrega.
-              </p>
+              <div>
+                <label className="block text-stone-700 font-semibold mb-1">Dirección de Despacho</label>
+                <input
+                  type="text"
+                  placeholder="Calle 12 # 5-42 Apto 201"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:border-orange-500 focus:outline-none"
+                />
+              </div>
             </div>
 
             {/* Resumen Total */}

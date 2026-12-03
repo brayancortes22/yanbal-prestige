@@ -5,7 +5,7 @@ namespace YanbalPrestige.Api.Entities;
 
 /// <summary>
 /// Zona oficial de cobertura comercial para emparejar pedidos web con equipos locales
-/// y persistir el cursor de rotación round-robin entre trabajadoras.
+/// mediante ID exacto (sin cruces difusos entre zona urbana y corregimientos rurales).
 /// </summary>
 [Table("zonas_cobertura")]
 public class CoverageZone
@@ -28,6 +28,19 @@ public class CoverageZone
     [MaxLength(100)]
     [Column("departamento")]
     public string Department { get; set; } = string.Empty;
+
+    /// <summary>Clasificación geográfica: urbana, periferica, rural, municipio.</summary>
+    [MaxLength(30)]
+    [Column("tipo_zona")]
+    public string ZoneType { get; set; } = "urbana";
+
+    [MaxLength(50)]
+    [Column("lider_responsable_id")]
+    public string? ResponsibleLeaderId { get; set; }
+
+    [MaxLength(30)]
+    [Column("whatsapp_respaldo")]
+    public string? FallbackWhatsapp { get; set; }
 
     [Column("activa")]
     public bool IsActive { get; set; } = true;

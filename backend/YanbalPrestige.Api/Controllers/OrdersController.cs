@@ -79,33 +79,34 @@ public class OrdersController : ControllerBase
     /// vender a su propio nombre; la administración puede asignar; el
     /// autopedido público usa la consultora activa por defecto.
     /// </summary>
-    private async Task<User?> ResolveConsultantAsync(CreateOrderDto dto)
+    private async Task<ZoneOrderAssignmentHelper.ZoneAssignmentResult> ResolveConsultantAsync(CreateOrderDto dto, bool isWebOrder)
     {
-        if (User.IsInRole(AuthRoles.Consultant) || User.IsInRole(AuthRoles.Leader))
+        if (!isWebOrder && (User.IsInRole(AuthRoles.Consultant) || User.IsInRole(AuthRoles.Leader)))
         {
-            return await _db.Users.AsNoTracking()
+            var self = await _db.Users.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == CurrentUserId && u.IsActive);
+            return new ZoneOrderAssignmentHelper.ZoneAssignmentResult(self, null, self?.Phone, false, "venta_directa");
         }
 
-        if (IsAdmin && !string.IsNullOrWhiteSpace(dto.ConsultantId))
+        if (!isWebOrder && IsAdmin && !string.IsNullOrWhiteSpace(dto.ConsultantId))
         {
             var chosen = await _db.Users.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == dto.ConsultantId && u.IsActive &&
                     (u.Role == UserRole.Consultant ||
                      u.Role == UserRole.Leader ||
                      u.Role == UserRole.Director));
-            if (chosen != null) return chosen;
+            if (chosen != null)
+                return new ZoneOrderAssignmentHelper.ZoneAssignmentResult(chosen, null, chosen.Phone, false, "asignacion_admin");
         }
 
-        if (IsAdmin) return null;
-
-        // Autopedido público: asigna rotativamente según zona/ciudad declarada.
-        var (picked, _) = await ZoneOrderAssignmentHelper.PickRotatingConsultantByZoneAsync(
+        // Autopedido público (incluso si quien prueba en el navegador tiene sesión iniciada):
+        // aplica aislamiento geográfico estricto por zona_id o enlace propio ?asesora=.
+        return await ZoneOrderAssignmentHelper.PickRotatingConsultantByZoneAsync(
             _db,
+            dto.CoverageZoneId,
             dto.CoverageZone,
-            dto.ClientCity
+            dto.ReferredConsultantId
         );
-        return picked;
     }
 
     [HttpGet]
@@ -263,16 +264,20 @@ public class OrdersController : ControllerBase
         var source = isWebOrder ? "web_catalogo" : "venta_directa";
         var notes = dto.Notes;
 
-        var consultant = await ResolveConsultantAsync(dto);
+        var assignment = await ResolveConsultantAsync(dto, isWebOrder);
+        var consultant = assignment.AssignedUser;
         if (consultant == null)
-            return BadRequest(new { message = "La consultora asignada no es válida o está inactiva." });
+            return BadRequest(new { message = "No hay una asesora o coordinación activa disponible para recibir el pedido." });
+
+        var resolvedZoneLabel = assignment.MatchedZone?.Name
+            ?? (string.IsNullOrWhiteSpace(dto.CoverageZone) ? dto.ClientCity.Trim() : dto.CoverageZone.Trim());
 
         var order = new Order
         {
             ClientId = dto.ClientId,
             ClientName = dto.ClientName.Trim(),
             ClientPhone = dto.ClientPhone.Trim(),
-            ClientCity = dto.ClientCity.Trim(),
+            ClientCity = assignment.MatchedZone?.City ?? dto.ClientCity.Trim(),
             ClientAddress = dto.ClientAddress?.Trim() ?? string.Empty,
             ClientEmail = dto.ClientEmail?.Trim() ?? string.Empty,
             ClientDocumentId = dto.ClientDocumentId?.Trim() ?? string.Empty,
@@ -283,7 +288,8 @@ public class OrdersController : ControllerBase
             Source = source,
             Notes = notes,
             PromoAcknowledgmentsJson = string.IsNullOrWhiteSpace(dto.PromoAcknowledgmentsJson) ? "[]" : dto.PromoAcknowledgmentsJson,
-            CoverageZone = string.IsNullOrWhiteSpace(dto.CoverageZone) ? dto.ClientCity.Trim() : dto.CoverageZone.Trim(),
+            CoverageZone = resolvedZoneLabel,
+            CoverageZoneId = assignment.MatchedZone?.Id ?? dto.CoverageZoneId,
             IdempotencyKey = key,
             AcceptedHabeasData = true,
             Items = orderItems
@@ -331,7 +337,8 @@ public class OrdersController : ControllerBase
                     _db,
                     order,
                     consultant,
-                    order.CoverageZone
+                    order.CoverageZone,
+                    assignment.EscalatedToCoordination
                 );
             }
             if (!string.IsNullOrWhiteSpace(order.PromoAcknowledgmentsJson) && order.PromoAcknowledgmentsJson != "[]")
@@ -349,9 +356,9 @@ public class OrdersController : ControllerBase
         }
 
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        await _audit.LogAsync(string.IsNullOrWhiteSpace(CurrentUserId) ? order.ClientEmail : CurrentUserId, "CREAR_PEDIDO", "pedidos", order.Id, new { order.InvoiceNumber, order.TotalAmount, order.ClientName, order.Source }, ip);
+        await _audit.LogAsync(string.IsNullOrWhiteSpace(CurrentUserId) ? order.ClientEmail : CurrentUserId, "CREAR_PEDIDO", "pedidos", order.Id, new { order.InvoiceNumber, order.TotalAmount, order.ClientName, order.Source, order.CoverageZone, assignmentReason = assignment.AssignmentReason }, ip);
 
-        return CreatedAtAction(nameof(GetById), new { id = order.Id }, MapToDto(order, consultant.Phone));
+        return CreatedAtAction(nameof(GetById), new { id = order.Id }, MapToDto(order, assignment.EffectiveWhatsapp ?? consultant.Phone));
     }
 
     [HttpPatch("{id}/status")]
@@ -464,18 +471,44 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPatch("{id}/assign")]
-    [Authorize(Roles = AuthRoles.Owners)]
+    [Authorize(Roles = AuthRoles.ContentManagers)]
     public async Task<IActionResult> AssignConsultant(string id, [FromBody] AssignConsultantDto dto)
     {
         var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == id);
         if (order == null) return NotFound(new { message = "Orden no encontrada." });
 
-        order.ConsultantId = dto.ConsultantId;
-        order.ConsultantName = dto.ConsultantName;
+        var target = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == dto.ConsultantId && u.IsActive &&
+                (u.Role == UserRole.Consultant || u.Role == UserRole.Leader || u.Role == UserRole.Director));
+        if (target == null)
+            return BadRequest(new { message = "La asesora seleccionada no existe o está inactiva." });
+
+        if (!ZoneOrderAssignmentHelper.HasValidWhatsapp(target.Phone))
+            return BadRequest(new { message = "La asesora seleccionada no tiene un número de WhatsApp válido (mínimo 10 dígitos)." });
+
+        var previousConsultant = order.ConsultantName;
+        order.ConsultantId = target.Id;
+        order.ConsultantName = target.FullName;
         order.UpdatedAt = DateTime.UtcNow;
 
+        await _db.Notifications.AddAsync(new SystemNotification
+        {
+            Id = $"notif-reasg-{order.Id}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+            UserId = target.Id,
+            Type = "pedido_reasignado",
+            Title = "Te reasignaron un pedido para atención",
+            Message = $"Coordinación te asignó el pedido {order.InvoiceNumber} de {order.ClientName} ({order.CoverageZone}) por ${order.TotalAmount:N0} COP.",
+            ReferenceId = order.Id,
+            TargetRoute = "/consultora/ventas",
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _db.SaveChangesAsync();
-        return Ok(new { success = true, order.Id, order.ConsultantId, order.ConsultantName });
+        await _audit.LogAsync(CurrentUserId, "REASIGNAR_PEDIDO", "pedidos", order.Id,
+            new { order.InvoiceNumber, from = previousConsultant, to = target.FullName, target.Phone },
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
+        return Ok(new { success = true, order.Id, order.ConsultantId, order.ConsultantName, consultantPhone = target.Phone });
     }
 
     private async Task<string> NextInvoiceNumberAsync()
@@ -516,6 +549,6 @@ public class OrdersController : ControllerBase
             .OrderBy(p => p.Date)
             .Select(p => new PaymentDto(p.Id, p.Amount, p.Method, p.Note, p.Date))
             .ToList(),
-        o.IdempotencyKey, o.AcceptedHabeasData, o.CoverageZone, o.PromoAcknowledgmentsJson, consultantPhone
+        o.IdempotencyKey, o.AcceptedHabeasData, o.CoverageZone, o.PromoAcknowledgmentsJson, consultantPhone, o.CoverageZoneId
     );
 }
