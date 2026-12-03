@@ -1,6 +1,6 @@
 # ✨ ZORVELA — Catálogo Digital C12, Campañas por Temporada, Rotación por Zonas y Asesoría Inteligente
 
-**Última actualización:** 27 de Noviembre de 2026  
+**Última actualización:** 02 de Diciembre de 2026  
 **Responsable:** Brayan Stid Cortés Lombana (`bscl`)
 
 ---
@@ -14,7 +14,7 @@
 
 ## 2. Validación Estricta de Fechas (Sin Fechas Pasadas)
 - **Utilidad de zona horaria local (`America/Bogota`):** [`dateValidation.ts`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/utils/dateValidation.ts).
-- **Frontend:** [`AdminAnnouncementsView.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/views/admin/AdminAnnouncementsView.tsx), [`AdminCampaignsZonesPanel.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/components/admin/campaigns/AdminCampaignsZonesPanel.tsx) y [`EventForm.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/components/admin/cms/EventForm.tsx) bloquean fechas/horas anteriores al momento actual (`min={getMinLocalDateTime()}`).
+- **Frontend:** [`AdminAnnouncementsView.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/views/admin/AdminAnnouncementsView.tsx), [`AdminAnnouncementsFormSection.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/components/admin/announcements/AdminAnnouncementsFormSection.tsx), [`CampaignFormModal.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/components/admin/campaigns/CampaignFormModal.tsx) y [`EventForm.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/components/admin/cms/EventForm.tsx) bloquean fechas/horas anteriores al momento actual (`min={getMinLocalDateTime()}`).
 - **Backend:** `CampaignsController.cs` (`SaveCampaign`) y `CmsController.cs` (`SaveEvent`) rechazan fechas pasadas con HTTP `400 Bad Request`.
 
 ---
@@ -81,7 +81,7 @@
 | :--- | :--- | :--- |
 | `CatalogController` | `GET /api/Catalog/products` (`capitalizationPrice = null`) · `GET /api/Catalog/products/staff` (incluye `capitalizationPrice`) | Público (`Client` incluido) / `SalesTeam` |
 | `CampaignsController` | `GET /api/Campaigns`, `POST /api/Campaigns` (rechaza fechas pasadas), `POST /api/Campaigns/expire-due` | `GET`: Público · `POST`: `ContentManagers` |
-| `ZonesController` | `GET /api/Zones`, `POST /api/Zones` | `GET`: Público · `POST`: `Owners` |
+| `ZonesController` | `GET /api/Zones`, `POST /api/Zones`, `PATCH /api/Zones/{id}/toggle`, `DELETE /api/Zones/{id}` | `GET`: Público · `POST`/`PATCH`/`DELETE`: `Owners` |
 | `NotificationsController` | `GET /api/Notifications`, `PATCH /api/Notifications/{id}/read`, `PATCH /api/Notifications/read-all` | Autenticado (propiedad verificada) |
 | `MaintenanceController` | `GET /api/Maintenance/status`, `PUT /api/Maintenance/toggle` (`HTTP 503` global salvo `Developer`), `GET /api/Maintenance/health-summary`, `POST /api/Maintenance/run-campaign-check` | `status`: Público · `toggle`: **`Developer`** · Salud: `Owners` |
 | `TelemetryController` | `POST /api/Telemetry/events` (`TelemetryLimiter`), `GET /api/Telemetry/logs`, `DELETE /api/Telemetry/purge` | `events`: Público/JWT · `logs`: `Owners` · `purge`: **`Developer`** |
@@ -128,7 +128,7 @@
   - [`AiCatalogExtractorService.cs`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/backend/YanbalPrestige.Api/Services/Implementations/AiCatalogExtractorService.cs) + [`AiCatalogProviderClients.cs`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/backend/YanbalPrestige.Api/Services/Implementations/AiCatalogProviderClients.cs) + [`PdfAiExtractionCache.cs`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/backend/YanbalPrestige.Api/Entities/PdfAiExtractionCache.cs) (`GET /api/Catalog/pdf-ai-status`, `POST /api/Catalog/pdf-ai-extract`).
   - Configurable vía variables de entorno del servidor (`AI_CATALOG_PROVIDER=gemini|anthropic|openai`, `AI_CATALOG_API_KEY`, `AI_CATALOG_MODEL`), con caché SHA-256 en MySQL (`SchemaMigrator.cs`), verificación cruzada determinística contra la capa de texto real del PDF y fallback automático al motor local si no hay API Key.
 - **Validadores compartidos en Frontend y bloqueo en Escáner PDF:**
-  - [`formValidators.ts`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/utils/formValidators.ts) y [`pdfDraftValidator.ts`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/utils/pdfDraftValidator.ts) aplicados en `ProductForm`, `UserForm`, `ConsultantClientsView`, `EventForm`, `AdminCampaignsZonesPanel`, `AdminAnnouncementsView`, `OrderCheckoutModal` (errores inline sin `alert()`), `catalogCsv.ts`, `PdfScanReviewTable.tsx` (filtro **`Con error obligatorio`**) y `PdfScannerPanel.tsx` (bloquea `"Confirmar e Importar"` mientras exista alguna fila seleccionada con error).
+  - [`formValidators.ts`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/utils/formValidators.ts) y [`pdfDraftValidator.ts`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/utils/pdfDraftValidator.ts) aplicados en `ProductForm`, `UserForm`, `ConsultantClientsView`, `EventForm`, `CampaignFormModal`, `ZoneFormModal`, `AdminAnnouncementsFormSection`, `OrderCheckoutModal` (errores inline sin `alert()`), `catalogCsv.ts`, `PdfScanReviewTable.tsx` (filtro **`Con error obligatorio`**) y `PdfScannerPanel.tsx` (bloquea `"Confirmar e Importar"` mientras exista alguna fila seleccionada con error).
   - Corregidos falsos positivos de categoría en [`pdfProductHeuristics.ts`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/utils/pdfProductHeuristics.ts) (`solo\b` vs `"A TAN SOLO"` y `Arom` vs `"aroma"` usando límites de palabra).
 - **Verificación ejecutada:** `22/22` pruebas negativas y de estado IA contra `http://localhost:5075` (`ALL_22_TESTS_PASSED=True`), BD limpia (`0` productos, `0` pedidos, `0` clientas, `0` prospectos, `7` cuentas base, tabla `pdf_ai_extraccion_cache` creada), E2E headless CDP (`productFormBlocksGarbageName=true`, `autoSelectedWithError=0`, `pdfPublishBlocker=true`, `0` errores JS, `0` errores HTTP 5xx, `0` desbordamientos en `390px`).
 
@@ -163,3 +163,13 @@
 8. **Blindaje Anti-Sobrescritura Manual (`HTTP 409`) y Etiquetas `Nuevo` vs `Actualizará existente` (`ProductForm.tsx`, `CatalogController.cs`, `CatalogExcelImportPanel.tsx`, `PdfScanReviewTable.tsx`, `PdfScannerPanel.tsx`):**
    - `ProductForm` y `POST /api/Catalog/products` bloquean con mensaje explícito (`HTTP 409 Conflict`) si al crear o editar manualmente un producto se asigna un SKU que ya pertenece a otro registro.
    - En las vistas previas masivas de **Excel/CSV** y **Escáner PDF**, cada fila muestra ahora **`Nuevo`** vs **`Actualizará existente`** (con tooltip del nombre/precio actual en catálogo), desglose exacto en el botón de importación y control en 1 clic (`Actualizar SKUs existentes` / `Omitir ya existentes`).
+
+## 14. Aislamiento Geográfico Estricto de Sectores y WhatsApp (`008` · Dic 2026)
+
+- **Relación N:M en 3NF (`usuario_zonas_cobertura`):** Reemplaza el emparejamiento difuso por texto (`Contains(city)`) y erradica el *fallback* global de consultoras en [`ZoneOrderAssignmentHelper.cs`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/backend/YanbalPrestige.Api/Services/Implementations/ZoneOrderAssignmentHelper.cs).
+- **Regla inquebrantable anti-cruces (ej. *Neiva - Sur* vs *El Caguán*):**
+  1. Si el comprador llega con `?asesora=<id>` (`referralTracker.ts` + `ConsultantPortalView.tsx`), el pedido y el WhatsApp van directo a esa consultora.
+  2. En compras orgánicas, [`CheckoutZoneSelector.tsx`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/frontend/src/components/cart/CheckoutZoneSelector.tsx) separa **1° Ciudad/Municipio** y **2° Sector/Corregimiento** (`urbana`, `periferica`, `rural`, `municipio`), operando inicialmente solo con **Neiva y Corregimiento El Caguán** (retirando ciudades demo heredadas en `C12CatalogExtensions.cs` y protegiendo los `423` SKUs importados en `C12CatalogSeed.cs`), rotando exclusivamente entre trabajadoras activas vinculadas a ese `zona_id` exacto con WhatsApp verificado (`>= 10` dígitos).
+  3. Si el sector tiene `0` asesoras locales disponibles, escala únicamente a `lider_responsable_id` o a **Coordinación Central (Directora)** con notificación `pedido_sin_cobertura_local`, y permite reasignar + avisar por WhatsApp en 1 clic desde `/admin/ventas` (`AdminSalesRow.tsx`).
+  4. **Panel en 3 Apartados y Tablas Administrativas (`/admin/anuncios?tab=anuncios|campanas|municipios`):** `AdminAnnouncementsView.tsx` separa los anuncios (`AdminAnnouncementsFormSection.tsx`), la tabla de campañas (`AdminCampaignsTableSection.tsx` + `CampaignFormModal.tsx`) y la tabla de municipios/sectores (`AdminZonesTableSection.tsx` + `ZonesQuickToolbar.tsx` + `ZoneFormModal.tsx`) con buscador, filtro por municipio, activación rápida (`Dpto. ➔ Municipio`), pausa en 1 clic (`PATCH /api/Zones/{id}/toggle`) y eliminación segura (`DELETE /api/Zones/{id}`).
+  5. **Catálogo con Carga Progresiva:** en `/catalogo` se sustituyó la paginación numérica tradicional por carga progresiva **`Cargar más productos`** (`CatalogLoadMoreBar.tsx`), preservando la posición vertical al ampliar resultados.

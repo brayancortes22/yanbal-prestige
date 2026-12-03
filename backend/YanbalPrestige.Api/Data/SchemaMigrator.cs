@@ -103,7 +103,33 @@ public static class SchemaMigrator
         await EnsureColumnAsync(db, "clientes_consultora", "talla_anillo", "VARCHAR(20) NULL");
 
         await EnsureColumnAsync(db, "pedidos", "zona_cobertura", "VARCHAR(100) NOT NULL DEFAULT ''");
+        await EnsureColumnAsync(db, "pedidos", "zona_id", "VARCHAR(50) NULL");
         await EnsureColumnAsync(db, "pedidos", "constancia_promos_json", "LONGTEXT NOT NULL");
+
+        await EnsureColumnAsync(db, "zonas_cobertura", "tipo_zona", "VARCHAR(30) NOT NULL DEFAULT 'urbana'");
+        await EnsureColumnAsync(db, "zonas_cobertura", "lider_responsable_id", "VARCHAR(50) NULL");
+        await EnsureColumnAsync(db, "zonas_cobertura", "whatsapp_respaldo", "VARCHAR(30) NULL");
+
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS `usuario_zonas_cobertura` (
+                `usuario_id` VARCHAR(50) NOT NULL,
+                `zona_id`    VARCHAR(50) NOT NULL,
+                `creado_en`  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`usuario_id`, `zona_id`),
+                KEY `idx_uzc_zona` (`zona_id`),
+                CONSTRAINT `fk_uzc_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`) ON DELETE CASCADE,
+                CONSTRAINT `fk_uzc_zona`    FOREIGN KEY (`zona_id`)    REFERENCES `zonas_cobertura` (`id`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        """);
+
+        // Migración exacta sin subcadenas difusas: solo enlaza si el nombre de zona coincide 1:1.
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT IGNORE INTO `usuario_zonas_cobertura` (`usuario_id`, `zona_id`)
+            SELECT u.`id`, z.`id`
+            FROM `usuarios` u
+            INNER JOIN `zonas_cobertura` z ON LOWER(TRIM(u.`zona`)) = LOWER(TRIM(z.`nombre`))
+            WHERE u.`rol` IN (2, 4);
+        """);
 
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS `configuracion_mantenimiento` (

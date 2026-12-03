@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { UserCheck, X, ShieldCheck, Crown, Sparkles } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { UserCheck, X, ShieldCheck, Crown, Sparkles, MapPin } from 'lucide-react';
 import type { AppUser, UserRole } from '../../../types';
 import { SearchableSelect } from '../../common/SearchableSelect';
+import { useConfig } from '../../../context/ConfigContext';
 import { isValidDocumentId, isValidEmail, isValidPhone } from '../../../utils/formValidators';
+import { hasValidColombianWhatsapp } from '../../../utils/referralTracker';
 
 interface UserFormProps {
   editingUser: AppUser | null;
@@ -32,16 +34,11 @@ const roleHelp: Record<string, { label: string; description: string; Icon: typeo
   },
   CONSULTORA: {
     label: 'Consultora / Vendedora',
-    description: 'Vende, registra pedidos y administra su cartera de clientas.',
+    description: 'Vende, registra pedidos y recibe clientes únicamente de los sectores asignados.',
     Icon: Sparkles,
   },
 };
 
-/**
- * Formulario de alta/edición de integrantes de la red. Incluye la
- * asignación de líder, que antes no existía: la administradora podía crear
- * una consultora pero no sabía a qué equipo pertenecía.
- */
 export const UserForm: React.FC<UserFormProps> = ({
   editingUser,
   prefill,
@@ -49,6 +46,7 @@ export const UserForm: React.FC<UserFormProps> = ({
   onSave,
   onCancel,
 }) => {
+  const { zones } = useConfig();
   const [name, setName] = useState(editingUser?.name ?? prefill?.name ?? '');
   const [email, setEmail] = useState(editingUser?.email ?? prefill?.email ?? '');
   const [role, setRole] = useState<UserRole>(
@@ -56,15 +54,38 @@ export const UserForm: React.FC<UserFormProps> = ({
   );
   const [documentId, setDocumentId] = useState(editingUser?.documentId ?? '');
   const [phone, setPhone] = useState(editingUser?.phone ?? prefill?.phone ?? '');
-  const [zone, setZone] = useState(
-    editingUser?.zone ?? prefill?.zone ?? 'Zona 12 - Bogotá'
-  );
+  const [zone, setZone] = useState(editingUser?.zone ?? prefill?.zone ?? '');
+  const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>(() => {
+    if (editingUser?.coverageZoneIds && editingUser.coverageZoneIds.length > 0) {
+      return editingUser.coverageZoneIds;
+    }
+    const raw = (editingUser?.zone ?? prefill?.zone ?? '').trim().toLowerCase();
+    const matched = zones.find((z) => z.name.toLowerCase() === raw);
+    return matched ? [matched.id] : [];
+  });
   const [leaderId, setLeaderId] = useState(editingUser?.leaderId ?? '');
   const [error, setError] = useState('');
 
   const leaders = users.filter(
     (user) => user.role === 'LIDER_ZONA' && user.active && user.id !== editingUser?.id
   );
+
+  const zonesByCity = useMemo(() => {
+    const map = new Map<string, typeof zones>();
+    for (const z of zones.filter((item) => item.isActive)) {
+      const cityKey = z.city || 'General';
+      map.set(cityKey, [...(map.get(cityKey) || []), z]);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es'));
+  }, [zones]);
+
+  const isFieldSalesRole = role === 'CONSULTORA' || role === 'LIDER_ZONA';
+
+  const toggleZoneId = (id: string) => {
+    setSelectedZoneIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -82,6 +103,10 @@ export const UserForm: React.FC<UserFormProps> = ({
       setError('Ingresa una cédula o documento válido (5 a 20 caracteres).');
       return;
     }
+    if (isFieldSalesRole && !hasValidColombianWhatsapp(phone)) {
+      setError('Las consultoras y líderes deben tener un número de WhatsApp válido (mínimo 10 dígitos) para recibir pedidos de su sector.');
+      return;
+    }
     if (phone.trim() && !isValidPhone(phone)) {
       setError('Ingresa un número de WhatsApp válido (mínimo 7 dígitos).');
       return;
@@ -96,6 +121,10 @@ export const UserForm: React.FC<UserFormProps> = ({
       return;
     }
 
+    const pickedNames = zones
+      .filter((z) => selectedZoneIds.includes(z.id))
+      .map((z) => z.name);
+
     const target: AppUser = {
       id: editingUser?.id ?? `usr-${Date.now()}`,
       name: name.trim(),
@@ -103,7 +132,8 @@ export const UserForm: React.FC<UserFormProps> = ({
       role,
       documentId: documentId.trim(),
       phone: phone.trim(),
-      zone: zone.trim(),
+      zone: isFieldSalesRole && pickedNames.length > 0 ? pickedNames.join(' · ') : zone.trim(),
+      coverageZoneIds: isFieldSalesRole ? selectedZoneIds : [],
       active: editingUser ? editingUser.active : true,
       leaderId: role === 'CONSULTORA' ? leaderId || undefined : undefined,
     };
@@ -135,8 +165,8 @@ export const UserForm: React.FC<UserFormProps> = ({
 
       {prefill && (
         <div className="rounded-xl border border-sky-200 bg-sky-50 p-2.5 text-[11px] text-sky-800">
-          <strong>Datos precargados desde Prospectos.</strong> Nombre, correo, WhatsApp y zona ya
-          vienen del formulario público. Completa la cédula y confirma el rol para crear la cuenta.
+          <strong>Datos precargados desde Prospectos.</strong> Completa la cédula, verifica el
+          WhatsApp y marca abajo el sector exacto donde atenderá pedidos.
         </div>
       )}
 
@@ -181,23 +211,13 @@ export const UserForm: React.FC<UserFormProps> = ({
           />
         </label>
         <label className="text-[11px] font-semibold text-stone-600">
-          WhatsApp
+          WhatsApp {isFieldSalesRole ? '* (recibe pedidos)' : ''}
           <input
             type="tel"
+            required={isFieldSalesRole}
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
             placeholder="+57 315 222 3344"
-            className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50/50 p-2.5 text-xs font-normal"
-          />
-        </label>
-        <label className="text-[11px] font-semibold text-stone-600">
-          Zona / municipio
-          <input
-            type="text"
-            list="zorvela-zones"
-            value={zone}
-            placeholder="Ej: Bogotá Norte, Medellín, Cali..."
-            onChange={(event) => setZone(event.target.value)}
             className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50/50 p-2.5 text-xs font-normal"
           />
         </label>
@@ -214,7 +234,74 @@ export const UserForm: React.FC<UserFormProps> = ({
             <option value="DIRECTORA">Administradora / Directora</option>
           </select>
         </label>
+        {!isFieldSalesRole && (
+          <label className="text-[11px] font-semibold text-stone-600">
+            Sede administrativa
+            <input
+              type="text"
+              value={zone}
+              placeholder="Ej: Sede Central Neiva / Bogotá"
+              onChange={(event) => setZone(event.target.value)}
+              className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50/50 p-2.5 text-xs font-normal"
+            />
+          </label>
+        )}
       </div>
+
+      {isFieldSalesRole && zonesByCity.length > 0 && (
+        <div className="space-y-2 rounded-2xl border border-stone-200 bg-stone-50/60 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-stone-800">
+              <MapPin className="h-3.5 w-3.5 text-orange-600" />
+              Sectores exactos donde atiende pedidos por WhatsApp
+            </span>
+            <span className="text-[10px] font-semibold text-stone-500">
+              {selectedZoneIds.length} seleccionado(s)
+            </span>
+          </div>
+          <p className="text-[10px] text-stone-500">
+            Marca solo los barrios o corregimientos que esta trabajadora realmente cubre (así un
+            pedido del Sur jamás le llegará a alguien de El Caguán o de otra zona).
+          </p>
+          <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+            {zonesByCity.map(([cityLabel, cityZones]) => (
+              <div key={cityLabel} className="space-y-1">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                  {cityLabel}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {cityZones.map((z) => {
+                    const checked = selectedZoneIds.includes(z.id);
+                    return (
+                      <label
+                        key={z.id}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                          checked
+                            ? 'border-orange-400 bg-orange-50 text-orange-900 font-semibold'
+                            : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleZoneId(z.id)}
+                          className="rounded text-orange-600"
+                        />
+                        <span>{z.name}</span>
+                        {z.zoneType && z.zoneType !== 'urbana' && (
+                          <span className="text-[9px] uppercase text-purple-700 bg-purple-100 px-1.5 py-0.5 rounded">
+                            {z.zoneType}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex items-start gap-2 rounded-xl bg-stone-50 p-3">
         <HelpIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-apricot" />
@@ -241,9 +328,6 @@ export const UserForm: React.FC<UserFormProps> = ({
               clearable
             />
           </div>
-          <span className="mt-1 block text-[10px] font-normal text-stone-400">
-            El líder podrá ver esta consultora y sus ventas en su panel de equipo.
-          </span>
         </div>
       )}
 

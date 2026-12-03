@@ -14,6 +14,7 @@ import { ConfirmProvider } from './components/ui/ConfirmProvider';
 import { MaintenanceOverlay } from './components/common/MaintenanceOverlay';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 import { installGlobalErrorListeners, trackRouteView } from './utils/telemetryTracker';
+import { captureReferredConsultantFromUrl } from './utils/referralTracker';
 
 // Vistas Públicas
 import { HomeView } from './views/HomeView';
@@ -72,8 +73,9 @@ export const AppLayout: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    captureReferredConsultantFromUrl(location.search);
     trackRouteView(location.pathname);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   const setSearchQuery = (q: string) => {
     setSearchQueryState(q);

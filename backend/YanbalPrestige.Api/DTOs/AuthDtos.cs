@@ -77,6 +77,9 @@ public class UserDto
     [MaxLength(100)]
     public string Zone { get; set; } = string.Empty;
 
+    /// <summary>IDs exactos de zonas de cobertura asignadas en usuario_zonas_cobertura.</summary>
+    public List<string> CoverageZoneIds { get; set; } = new();
+
     /// <summary>Líder de zona asignado (solo aplica a consultoras).</summary>
     [MaxLength(50)]
     public string? LeaderId { get; set; }

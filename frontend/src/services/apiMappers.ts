@@ -30,6 +30,7 @@ export interface ApiUser {
   isActive: boolean;
   documentId?: string;
   zone?: string;
+  coverageZoneIds?: string[];
   leaderId?: string | null;
 }
 
@@ -153,6 +154,7 @@ export interface ApiOrder {
   idempotencyKey?: string | null;
   acceptedHabeasData?: boolean;
   coverageZone?: string | null;
+  coverageZoneId?: string | null;
   promoAcknowledgmentsJson?: string | null;
 }
 
@@ -215,6 +217,7 @@ export const mapApiUser = (user: ApiUser): AppUser => ({
   documentId: user.documentId || '',
   phone: user.phone || '',
   zone: user.zone || '',
+  coverageZoneIds: Array.isArray(user.coverageZoneIds) ? user.coverageZoneIds : [],
   active: user.isActive,
   leaderId: user.leaderId || undefined,
 });
@@ -228,6 +231,7 @@ export const toApiUser = (user: AppUser) => ({
   isActive: user.active,
   documentId: user.documentId,
   zone: user.zone,
+  coverageZoneIds: user.coverageZoneIds || [],
   leaderId: user.leaderId ?? null,
 });
 
@@ -445,6 +449,7 @@ export const mapApiOrder = (order: ApiOrder): Order => ({
   source: order.source as Order['source'],
   notes: order.notes || undefined,
   coverageZone: order.coverageZone || undefined,
+  coverageZoneId: order.coverageZoneId || undefined,
   promoAcknowledgments: (() => {
     try {
       const parsed = JSON.parse(order.promoAcknowledgmentsJson || '[]');
@@ -475,6 +480,8 @@ export const toApiCreateOrder = (order: Order) => ({
   source: order.source,
   notes: order.notes ?? null,
   coverageZone: order.coverageZone ?? null,
+  coverageZoneId: order.coverageZoneId ?? null,
+  referredConsultantId: order.referredConsultantId ?? null,
   promoAcknowledgmentsJson: JSON.stringify(order.promoAcknowledgments || []),
   items: order.items.map((item) => ({
     productId: item.productId,

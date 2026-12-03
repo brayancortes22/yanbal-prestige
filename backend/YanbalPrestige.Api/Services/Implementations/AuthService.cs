@@ -25,13 +25,14 @@ public class AuthService : IAuthService
         var user = await _context.Users.AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower() && u.IsActive);
 
-        // Respuesta genérica: no revela si el correo existe.
         if (user == null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
-        {
             return new AuthResponseDto { Success = false, Message = "Credenciales incorrectas o usuario inactivo." };
-        }
 
-        // Token JWT firmado con HMAC-SHA256 (clave en JWT_KEY, nunca en el repo)
+        var zoneIds = await _context.UserCoverageZones.AsNoTracking()
+            .Where(uz => uz.UserId == user.Id)
+            .Select(uz => uz.ZoneId)
+            .ToListAsync();
+
         var (token, _) = _tokenService.CreateToken(user);
 
         return new AuthResponseDto
@@ -49,6 +50,7 @@ public class AuthService : IAuthService
                 IsActive = user.IsActive,
                 DocumentId = user.DocumentId,
                 Zone = user.Zone,
+                CoverageZoneIds = zoneIds,
                 LeaderId = user.LeaderId
             }
         };
@@ -59,26 +61,20 @@ public class AuthService : IAuthService
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email.ToLower() && u.IsActive);
         if (user == null) return null;
 
-        // PIN criptográfico de 6 dígitos y anulación de PINs anteriores.
         var pin = RandomNumberGenerator.GetInt32(100_000, 1_000_000).ToString();
-
         var previousPins = await _context.PasswordResetPins
             .Where(p => p.UserId == user.Id && !p.IsUsed)
             .ToListAsync();
         previousPins.ForEach(p => p.IsUsed = true);
 
-        var resetRecord = new PasswordResetPin
+        await _context.PasswordResetPins.AddAsync(new PasswordResetPin
         {
             UserId = user.Id,
-            // El PIN nunca se guarda en claro: si filtran la tabla,
-            // el atacante no puede reutilizarlo para tomar la cuenta.
             PinCode = PasswordHasher.Hash(pin),
             ExpiresAt = DateTime.UtcNow.AddMinutes(15),
             IsUsed = false,
             CreatedAt = DateTime.UtcNow
-        };
-
-        await _context.PasswordResetPins.AddAsync(resetRecord);
+        });
         await _context.SaveChangesAsync();
         return pin;
     }
@@ -88,8 +84,6 @@ public class AuthService : IAuthService
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower());
         if (user == null) return false;
 
-        // Los PIN se guardan hasheados: se traen los candidatos vigentes
-        // (máximo 5) y se verifica el hash en memoria.
         var candidates = await _context.PasswordResetPins
             .Where(p => p.UserId == user.Id && !p.IsUsed && p.ExpiresAt > DateTime.UtcNow)
             .OrderByDescending(p => p.CreatedAt)
@@ -97,15 +91,12 @@ public class AuthService : IAuthService
             .ToListAsync();
 
         var pinRecord = candidates.FirstOrDefault(p => PasswordHasher.Verify(request.PinCode, p.PinCode));
-        if (pinRecord == null) return false;
-
-        if (!IsStrongEnough(request.NewPassword)) return false;
+        if (pinRecord == null || !IsStrongEnough(request.NewPassword)) return false;
 
         pinRecord.IsUsed = true;
         user.PasswordHash = PasswordHasher.Hash(request.NewPassword);
         user.UpdatedAt = DateTime.UtcNow;
 
-        // Invalida cualquier otro PIN pendiente del mismo usuario.
         var otherPins = await _context.PasswordResetPins
             .Where(p => p.UserId == user.Id && !p.IsUsed)
             .ToListAsync();
@@ -117,32 +108,64 @@ public class AuthService : IAuthService
 
     public async Task<List<UserDto>> GetUsersAsync()
     {
-        return await _context.Users.AsNoTracking()
-            .Select(u => new UserDto
-            {
-                Id = u.Id,
-                FullName = u.FullName,
-                Email = u.Email,
-                Role = u.Role,
-                Phone = u.Phone,
-                IsActive = u.IsActive,
-                DocumentId = u.DocumentId,
-                Zone = u.Zone,
-                LeaderId = u.LeaderId
-            })
-            .ToListAsync();
+        var users = await _context.Users.AsNoTracking().ToListAsync();
+        var links = await _context.UserCoverageZones.AsNoTracking().ToListAsync();
+        var byUser = links
+            .GroupBy(l => l.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.ZoneId).ToList());
+
+        return users.Select(u => new UserDto
+        {
+            Id = u.Id,
+            FullName = u.FullName,
+            Email = u.Email,
+            Role = u.Role,
+            Phone = u.Phone,
+            IsActive = u.IsActive,
+            DocumentId = u.DocumentId,
+            Zone = u.Zone,
+            CoverageZoneIds = byUser.GetValueOrDefault(u.Id) ?? new List<string>(),
+            LeaderId = u.LeaderId
+        }).ToList();
     }
 
     public async Task<UserDto> SaveUserAsync(UserDto dto)
     {
-        // Solo se acepta un líder real y activo; cualquier otra referencia
-        // se descarta para no dejar consultoras huérfanas o mal asignadas.
         if (!string.IsNullOrWhiteSpace(dto.LeaderId))
         {
             var leader = await _context.Users.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == dto.LeaderId && u.Role == UserRole.Leader && u.IsActive);
             if (leader == null) dto.LeaderId = null;
         }
+
+        var requestedZoneIds = (dto.CoverageZoneIds ?? new List<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct()
+            .ToList();
+
+        var validZones = requestedZoneIds.Count > 0
+            ? await _context.CoverageZones.AsNoTracking()
+                .Where(z => requestedZoneIds.Contains(z.Id))
+                .OrderBy(z => z.Order).ThenBy(z => z.Name)
+                .ToListAsync()
+            : new List<CoverageZone>();
+
+        // Si vino texto exacto desde Excel/CSV y no IDs, resuelve solo por nombre 1:1 (nunca subcadena).
+        if (validZones.Count == 0 && !string.IsNullOrWhiteSpace(dto.Zone))
+        {
+            var tokens = dto.Zone.Split(new[] { '|', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(t => t.Trim().ToLowerInvariant())
+                .ToList();
+            validZones = await _context.CoverageZones.AsNoTracking()
+                .Where(z => tokens.Contains(z.Name.ToLower()))
+                .ToListAsync();
+        }
+
+        var resolvedZoneLabel = validZones.Count > 0
+            ? string.Join(" · ", validZones.Select(z => z.Name))
+            : (dto.Zone ?? string.Empty).Trim();
+        if (resolvedZoneLabel.Length > 100) resolvedZoneLabel = resolvedZoneLabel[..100];
 
         var user = await _context.Users.FindAsync(dto.Id);
         if (user == null)
@@ -155,11 +178,9 @@ public class AuthService : IAuthService
                 Role = dto.Role,
                 Phone = dto.Phone,
                 DocumentId = dto.DocumentId,
-                Zone = dto.Zone,
+                Zone = resolvedZoneLabel,
                 IsActive = dto.IsActive,
                 LeaderId = dto.Role == UserRole.Consultant ? dto.LeaderId : null,
-                // Sin contraseña explícita la cuenta nace bloqueada:
-                // solo se activa con el flujo de recuperación por PIN.
                 PasswordHash = PasswordHasher.Hash(
                     string.IsNullOrWhiteSpace(dto.Password)
                         ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
@@ -174,7 +195,7 @@ public class AuthService : IAuthService
             user.Role = dto.Role;
             user.Phone = dto.Phone;
             user.DocumentId = dto.DocumentId;
-            user.Zone = dto.Zone;
+            user.Zone = resolvedZoneLabel;
             user.IsActive = dto.IsActive;
             user.LeaderId = dto.Role == UserRole.Consultant ? dto.LeaderId : null;
             user.UpdatedAt = DateTime.UtcNow;
@@ -184,7 +205,31 @@ public class AuthService : IAuthService
         }
 
         await _context.SaveChangesAsync();
+
+        var existingLinks = await _context.UserCoverageZones
+            .Where(uz => uz.UserId == user.Id)
+            .ToListAsync();
+        if (existingLinks.Count > 0)
+            _context.UserCoverageZones.RemoveRange(existingLinks);
+
+        var finalZoneIds = (dto.Role == UserRole.Consultant || dto.Role == UserRole.Leader)
+            ? validZones.Select(z => z.Id).Distinct().ToList()
+            : new List<string>();
+
+        foreach (var zid in finalZoneIds)
+        {
+            await _context.UserCoverageZones.AddAsync(new UserCoverageZone
+            {
+                UserId = user.Id,
+                ZoneId = zid,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
+        await _context.SaveChangesAsync();
         dto.Id = user.Id;
+        dto.Zone = user.Zone;
+        dto.CoverageZoneIds = finalZoneIds;
         return dto;
     }
 
@@ -207,9 +252,6 @@ public class AuthService : IAuthService
         return true;
     }
 
-    /// <summary>Mínimo 8 caracteres con al menos una letra y un número.</summary>
     private static bool IsStrongEnough(string password) =>
-        password.Length >= 8 &&
-        password.Any(char.IsLetter) &&
-        password.Any(char.IsDigit);
+        password.Length >= 8 && password.Any(char.IsLetter) && password.Any(char.IsDigit);
 }

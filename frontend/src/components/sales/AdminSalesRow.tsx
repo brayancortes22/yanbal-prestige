@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Wallet, Ban, RotateCcw } from 'lucide-react';
+import { Eye, Wallet, Ban, RotateCcw, MessageCircle } from 'lucide-react';
 import type { Order, DeliveryStatus, AppUser } from '../../types';
 import {
   PAYMENT_STATUS_LABELS,
@@ -7,6 +7,7 @@ import {
   getBalance,
   getPaidAmount,
 } from '../../utils/payments';
+import { normalizeWhatsappNumber } from '../../utils/referralTracker';
 import { SearchableConsultantSelect } from './SearchableConsultantSelect';
 
 interface AdminSalesRowProps {
@@ -36,14 +37,40 @@ export const AdminSalesRow: React.FC<AdminSalesRowProps> = ({
       <td className="py-3 px-4">
         <p className="font-semibold text-stone-900">{ord.clientName}</p>
         <p className="text-[11px] text-stone-400">{ord.clientPhone}</p>
+        {ord.coverageZone && (
+          <span className="inline-block mt-0.5 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200/70 rounded px-1.5 py-0.5">
+            {ord.coverageZone}
+          </span>
+        )}
       </td>
       <td className="py-3 px-4">
-        <SearchableConsultantSelect
-          currentId={ord.consultantId}
-          currentName={ord.consultantName}
-          consultants={consultants}
-          onSelect={(consultantId) => void onAssign(ord, consultantId)}
-        />
+        <div className="space-y-1">
+          <SearchableConsultantSelect
+            currentId={ord.consultantId}
+            currentName={ord.consultantName}
+            consultants={consultants}
+            onSelect={(consultantId) => void onAssign(ord, consultantId)}
+          />
+          {(() => {
+            const assigned = consultants.find((c) => c.id === ord.consultantId);
+            const rawPhone = ord.consultantPhone || assigned?.phone;
+            if (!rawPhone) return null;
+            const wp = normalizeWhatsappNumber(rawPhone);
+            const summary = `Hola ${ord.consultantName}, te comparto el pedido ${ord.invoiceNumber} de ${ord.clientName} (${ord.coverageZone || ord.clientCity}) por ${formatCop(ord.totalAmount)}. Tel cliente: ${ord.clientPhone}.`;
+            return (
+              <a
+                href={`https://api.whatsapp.com/send?phone=${wp}&text=${encodeURIComponent(summary)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 hover:underline"
+                title="Enviar resumen por WhatsApp a la asesora asignada"
+              >
+                <MessageCircle className="h-3 w-3" />
+                <span>Avisar al WhatsApp de asesora</span>
+              </a>
+            );
+          })()}
+        </div>
       </td>
       <td className="py-3 px-4 font-bold text-stone-900">{formatCop(ord.totalAmount)}</td>
       <td className="py-3 px-4">

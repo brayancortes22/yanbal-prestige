@@ -296,22 +296,38 @@ app.MapGet("/health", () => Results.Ok(new
     timestamp = DateTime.UtcNow 
 })).AllowAnonymous();
 
-// 12. Inicialización y Semillero Automático de Datos
-using (var scope = app.Services.CreateScope())
+// 12. Inicialización y Semillero Automático de Datos (con reintento automático en Development si MySQL80 aún está arrancando)
+static async Task<bool> TryInitializeDatabaseAsync(IServiceProvider rootServices, bool isDev)
 {
+    using var scope = rootServices.CreateScope();
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.EnsureCreated();
         await DbInitializer.SeedAsync(db);
+        Console.WriteLine("[DB] MySQL conectado y esquema 3NF sincronizado correctamente.");
+        return true;
     }
     catch (Exception ex)
     {
-        // En desarrollo se permite arrancar sin MySQL para trabajar el frontend.
-        // En producción un arranque sin base de datos debe fallar de inmediato.
-        Console.WriteLine($"[DB] No fue posible inicializar la base de datos: {ex}");
-        if (!app.Environment.IsDevelopment()) throw;
+        Console.WriteLine($"[DB] MySQL aún no disponible: {ex.Message}");
+        if (!isDev) throw;
+        return false;
     }
+}
+
+var dbReady = await TryInitializeDatabaseAsync(app.Services, app.Environment.IsDevelopment());
+if (!dbReady && app.Environment.IsDevelopment())
+{
+    _ = Task.Run(async () =>
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
+        while (await timer.WaitForNextTickAsync(app.Lifetime.ApplicationStopping))
+        {
+            if (await TryInitializeDatabaseAsync(app.Services, isDev: true))
+                break;
+        }
+    });
 }
 
 app.Run();

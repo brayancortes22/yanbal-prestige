@@ -133,7 +133,7 @@ const initialUsers: AppUser[] = [
     role: 'DIRECTORA',
     documentId: '1020304050',
     phone: '+57 310 000 0000',
-    zone: 'Zona 12 - Bogotá Norte',
+    zone: 'Neiva - Coordinación Central',
     active: true,
   },
   {
@@ -143,7 +143,8 @@ const initialUsers: AppUser[] = [
     role: 'CONSULTORA',
     documentId: '1098765432',
     phone: '+57 315 222 3344',
-    zone: 'Zona 12 - Suba',
+    zone: 'Neiva - Zona Sur',
+    coverageZoneIds: ['zona-neiva-sur'],
     active: true,
     leaderId: 'usr-3',
   },
@@ -154,7 +155,8 @@ const initialUsers: AppUser[] = [
     role: 'LIDER_ZONA',
     documentId: '52890123',
     phone: '+57 320 888 9900',
-    zone: 'Zona 15 - Medellín',
+    zone: 'Neiva - Centro y Occidente',
+    coverageZoneIds: ['zona-neiva-centro'],
     active: true,
   },
   {
@@ -164,7 +166,8 @@ const initialUsers: AppUser[] = [
     role: 'CONSULTORA',
     documentId: '1017888999',
     phone: '+57 312 555 7788',
-    zone: 'Zona 15 - Envigado',
+    zone: 'Neiva - Zona Norte',
+    coverageZoneIds: ['zona-neiva-norte'],
     active: true,
     leaderId: 'usr-3',
   },
@@ -175,7 +178,8 @@ const initialUsers: AppUser[] = [
     role: 'CONSULTORA',
     documentId: '1122334455',
     phone: '+57 300 111 2233',
-    zone: 'Zona 12 - Usaquén',
+    zone: 'Corregimiento El Caguán',
+    coverageZoneIds: ['zona-neiva-caguan'],
     active: true,
   },
   {
@@ -185,7 +189,7 @@ const initialUsers: AppUser[] = [
     role: 'ASISTENTE',
     documentId: '1033445566',
     phone: '+57 311 444 5566',
-    zone: 'Zona 12 - Bogotá',
+    zone: 'Sede Neiva',
     active: true,
   },
 ];
@@ -310,6 +314,8 @@ interface ConfigContextType {
   expireDueCampaigns: () => Promise<void>;
   zones: CoverageZoneItem[];
   saveZone: (zone: Partial<CoverageZoneItem>) => Promise<CoverageZoneItem | null>;
+  toggleZone: (id: string) => Promise<void>;
+  deleteZone: (id: string) => Promise<void>;
   notifications: SystemNotificationItem[];
   unreadNotifications: number;
   markNotificationRead: (id: string) => Promise<void>;
@@ -348,13 +354,12 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const { data: footerConfig, updateData: setFooterConfig } = useCacheSync<SiteFooterConfig>('footer_config_v2', defaultFooter);
   const { data: orders, updateData: setOrders } = useCacheSync<Order[]>(`${prefix}orders_v1`, apiMode ? [] : initialOrders);
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
-  const [zones, setZones] = useState<CoverageZoneItem[]>([
-    { id: 'zona-bog-norte', name: 'Zona 12 - Bogotá Norte', city: 'Bogotá D.C.', department: 'Cundinamarca', isActive: true, order: 1 },
-    { id: 'zona-bog-suba', name: 'Zona 12 - Suba', city: 'Bogotá D.C.', department: 'Cundinamarca', isActive: true, order: 2 },
-    { id: 'zona-bog-usaquen', name: 'Zona 12 - Usaquén', city: 'Bogotá D.C.', department: 'Cundinamarca', isActive: true, order: 3 },
-    { id: 'zona-med', name: 'Zona 15 - Medellín', city: 'Medellín', department: 'Antioquia', isActive: true, order: 4 },
-    { id: 'zona-env', name: 'Zona 15 - Envigado', city: 'Envigado', department: 'Antioquia', isActive: true, order: 5 },
-    { id: 'zona-nacional', name: 'Otra ciudad / Cobertura Nacional', city: 'Colombia', department: 'Nacional', isActive: true, order: 99 },
+  const { data: zones, updateData: setZones } = useCacheSync<CoverageZoneItem[]>(`${prefix}zones_neiva_v1`, [
+    { id: 'zona-neiva-norte', name: 'Neiva - Zona Norte', city: 'Neiva', department: 'Huila', zoneType: 'urbana', activeConsultantCount: 1, isActive: true, order: 1 },
+    { id: 'zona-neiva-centro', name: 'Neiva - Centro y Occidente', city: 'Neiva', department: 'Huila', zoneType: 'urbana', activeConsultantCount: 1, isActive: true, order: 2 },
+    { id: 'zona-neiva-oriente', name: 'Neiva - Zona Oriente', city: 'Neiva', department: 'Huila', zoneType: 'urbana', activeConsultantCount: 0, isActive: true, order: 3 },
+    { id: 'zona-neiva-sur', name: 'Neiva - Zona Sur', city: 'Neiva', department: 'Huila', zoneType: 'urbana', activeConsultantCount: 1, isActive: true, order: 4 },
+    { id: 'zona-neiva-caguan', name: 'Corregimiento El Caguán', city: 'Neiva', department: 'Huila', zoneType: 'rural', activeConsultantCount: 1, isActive: true, order: 5 },
   ]);
   const [notifications, setNotifications] = useState<SystemNotificationItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -388,11 +393,14 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               ? api.getAllTips().catch(() => api.getTips())
               : api.getTips(),
             api.getCampaigns(false).catch(() => null),
-            api.getZones(true).catch(() => null),
+            api.getZones(!canManageAll).catch(() => null),
           ]);
 
         if (!cancelled && remoteProducts) {
           setProducts(remoteProducts.map(mapApiProduct));
+        } else if (!cancelled && (products.length === 0 || (products.length <= 3 && productsData.length > products.length))) {
+          // Regla 14 (Resiliencia Offline): si la API no responde en frío, respalda con semilla C12 para nunca mostrar catálogo vacío o incompleto.
+          setProducts(productsData);
         }
         if (!cancelled && remoteCampaigns) {
           setCampaigns(remoteCampaigns);
@@ -415,7 +423,8 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         if (!isAuthenticated) {
           if (!cancelled) {
-            setUsers([]);
+            // Si la API no responde en frío, conserva semilla pública para enlaces ?asesora= y rotación offline (Regla 14).
+            setUsers(remoteProducts ? [] : initialUsers);
             setClients([]);
             setOrders([]);
             setNotifications([]);
@@ -656,8 +665,35 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // CRUD Pedidos & Ventas
   const saveOrder = async (order: Order): Promise<Order | null> => {
     if (!apiMode) {
-      upsertOrder(order);
-      return order;
+      let resolvedOrder = { ...order };
+      if (order.source === 'web_catalogo') {
+        const validWp = (p?: string) => (p || '').replace(/\D/g, '').length >= 10;
+        const refUser = order.referredConsultantId
+          ? users.find((u) => u.active && u.id === order.referredConsultantId && validWp(u.phone))
+          : undefined;
+        const exactPool = !refUser && order.coverageZoneId
+          ? users.filter(
+              (u) =>
+                u.active &&
+                (u.role === 'CONSULTORA' || u.role === 'LIDER_ZONA') &&
+                validWp(u.phone) &&
+                (u.coverageZoneIds?.includes(order.coverageZoneId!) ||
+                  u.zone.trim().toLowerCase() === (order.coverageZone || '').trim().toLowerCase())
+            )
+          : [];
+        const directorFallback = users.find((u) => u.active && u.role === 'DIRECTORA');
+        const chosen = refUser || exactPool[0] || directorFallback;
+        if (chosen) {
+          resolvedOrder = {
+            ...resolvedOrder,
+            consultantId: chosen.id,
+            consultantName: chosen.name,
+            consultantPhone: chosen.phone,
+          };
+        }
+      }
+      upsertOrder(resolvedOrder);
+      return resolvedOrder;
     }
 
     const exists = orders.some((o) => o.id === order.id);
@@ -745,11 +781,12 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const assignOrder = (orderId: string, consultantId: string, consultantName: string) => {
+    const matchedPhone = users.find((u) => u.id === consultantId)?.phone;
     if (!apiMode) {
       setOrders((prev) =>
         prev.map((o) =>
           o.id === orderId
-            ? { ...o, consultantId, consultantName, updatedAt: new Date().toISOString() }
+            ? { ...o, consultantId, consultantName, consultantPhone: matchedPhone || o.consultantPhone, updatedAt: new Date().toISOString() }
             : o
         )
       );
@@ -758,11 +795,17 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     void api
       .assignOrder(orderId, consultantId, consultantName)
-      .then(() => {
+      .then((res) => {
         setOrders((prev) =>
           prev.map((o) =>
             o.id === orderId
-              ? { ...o, consultantId, consultantName, updatedAt: new Date().toISOString() }
+              ? {
+                  ...o,
+                  consultantId,
+                  consultantName,
+                  consultantPhone: res.consultantPhone || matchedPhone || o.consultantPhone,
+                  updatedAt: new Date().toISOString(),
+                }
               : o
           )
         );
@@ -825,9 +868,11 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     void api
       .saveUser(toApiUser(u))
-      .then((saved) => {
+      .then(async (saved) => {
         const mapped = mapApiUser(saved);
         setUsers((prev) => [mapped, ...prev.filter((item) => item.id !== mapped.id)]);
+        const refreshedZones = await api.getZones(false);
+        if (refreshedZones) setZones(refreshedZones);
       })
       .catch((error) => reportApiError(error, 'No se pudo guardar el integrante'));
   };
@@ -1176,14 +1221,77 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const saveZone = async (zone: Partial<CoverageZoneItem>): Promise<CoverageZoneItem | null> => {
-    if (!apiMode) return null;
+    const upsertLocalZone = (item: CoverageZoneItem) => {
+      setZones((prev) =>
+        [...prev.filter((z) => z.id !== item.id), item].sort(
+          (a, b) => a.city.localeCompare(b.city, 'es') || a.order - b.order
+        )
+      );
+    };
+
+    if (!apiMode) {
+      const localItem: CoverageZoneItem = {
+        id: zone.id || `zona-${Date.now()}`,
+        name: zone.name || 'Sector',
+        city: zone.city || 'Neiva',
+        department: zone.department || 'Huila',
+        zoneType: zone.zoneType || 'urbana',
+        responsibleLeaderId: zone.responsibleLeaderId || null,
+        fallbackWhatsapp: zone.fallbackWhatsapp || null,
+        activeConsultantCount: zone.activeConsultantCount ?? 0,
+        isActive: zone.isActive ?? true,
+        order: zone.order ?? 10,
+      };
+      upsertLocalZone(localItem);
+      return localItem;
+    }
+
     try {
       const saved = await api.saveZone(zone);
-      setZones((prev) => [...prev.filter((z) => z.id !== saved.id), saved].sort((a, b) => a.order - b.order));
+      const refreshed = await api.getZones(false);
+      if (refreshed) setZones(refreshed);
+      else upsertLocalZone(saved);
       return saved;
     } catch (error) {
-      reportApiError(error, 'No se pudo guardar la zona');
+      // Respaldo si el backend local está detenido para permitir demostración interactiva
+      if (error instanceof TypeError) {
+        const fallbackItem: CoverageZoneItem = {
+          id: zone.id || `zona-${Date.now()}`,
+          name: zone.name || 'Sector',
+          city: zone.city || 'Neiva',
+          department: zone.department || 'Huila',
+          zoneType: zone.zoneType || 'urbana',
+          responsibleLeaderId: zone.responsibleLeaderId || null,
+          fallbackWhatsapp: zone.fallbackWhatsapp || null,
+          activeConsultantCount: zone.activeConsultantCount ?? 0,
+          isActive: zone.isActive ?? true,
+          order: zone.order ?? 10,
+        };
+        upsertLocalZone(fallbackItem);
+        return fallbackItem;
+      }
+      reportApiError(error, 'No se pudo guardar el sector');
       return null;
+    }
+  };
+
+  const toggleZone = async (id: string) => {
+    setZones((prev) => prev.map((z) => (z.id === id ? { ...z, isActive: !z.isActive } : z)));
+    if (!apiMode) return;
+    try {
+      await api.toggleZone(id);
+    } catch (error) {
+      if (!(error instanceof TypeError)) reportApiError(error, 'No se pudo cambiar el estado del sector');
+    }
+  };
+
+  const deleteZone = async (id: string) => {
+    setZones((prev) => prev.filter((z) => z.id !== id));
+    if (!apiMode) return;
+    try {
+      await api.deleteZone(id);
+    } catch (error) {
+      if (!(error instanceof TypeError)) reportApiError(error, 'No se pudo eliminar el sector');
     }
   };
 
@@ -1207,7 +1315,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         legalDocs, saveLegalDoc, footerConfig, setFooterConfig,
         apiMode, apiLoading, apiError,
         campaigns, saveCampaign, expireDueCampaigns,
-        zones, saveZone,
+        zones, saveZone, toggleZone, deleteZone,
         notifications, unreadNotifications, markNotificationRead, markAllNotificationsRead, refreshNotifications,
       }}
     >

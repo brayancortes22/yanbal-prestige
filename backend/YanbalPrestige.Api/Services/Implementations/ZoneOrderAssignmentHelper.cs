@@ -7,116 +7,163 @@ using YanbalPrestige.Api.Entities;
 namespace YanbalPrestige.Api.Services.Implementations;
 
 /// <summary>
-/// Encapsula la asignación automática y rotativa (round-robin) por zona de cobertura
-/// y la emisión de notificaciones al equipo y administración sin acoplar `OrdersController`.
+/// Motor determinístico de aislamiento geográfico estricto para pedidos web y WhatsApp:
+/// 1) Si el cliente llega por enlace propio de asesora (?asesora=...), respeta esa asesora.
+/// 2) Si pide por sector/zona, rota Round-Robin ÚNICAMENTE entre trabajadoras activas con WhatsApp válido
+///    asignadas a ese `zona_id` exacto en `usuario_zonas_cobertura` (PROHIBIDO cruzar Neiva Sur con El Caguán).
+/// 3) Si el sector no tiene vendedoras locales hoy, escala a la Líder responsable de la zona o a la Directora
+///    Central, jamás a una consultora aleatoria de otro municipio o corregimiento.
 /// </summary>
 public static class ZoneOrderAssignmentHelper
 {
-    public static async Task<(User? consultant, CoverageZone? matchedZone)> PickRotatingConsultantByZoneAsync(
-        AppDbContext db,
-        string? coverageZoneName,
-        string? cityName)
+    public record ZoneAssignmentResult(
+        User? AssignedUser,
+        CoverageZone? MatchedZone,
+        string? EffectiveWhatsapp,
+        bool EscalatedToCoordination,
+        string AssignmentReason
+    );
+
+    public static bool HasValidWhatsapp(string? phone)
     {
-        var cleanZone = (coverageZoneName ?? string.Empty).Trim();
-        var cleanCity = (cityName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(phone)) return false;
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+        return digits.Length >= 10;
+    }
 
-        CoverageZone? zone = null;
-        if (!string.IsNullOrEmpty(cleanZone))
+    public static async Task<ZoneAssignmentResult> PickRotatingConsultantByZoneAsync(
+        AppDbContext db,
+        string? coverageZoneId,
+        string? coverageZoneName,
+        string? referredConsultantId)
+    {
+        // Escalón 0: Enlace referido directo (?asesora=id)
+        if (!string.IsNullOrWhiteSpace(referredConsultantId))
         {
-            zone = await db.CoverageZones.FirstOrDefaultAsync(z =>
-                z.IsActive && z.Name.ToLower() == cleanZone.ToLower());
-        }
-        if (zone == null && !string.IsNullOrEmpty(cleanCity))
-        {
-            var cityToken = cleanCity.Split(' ')[0].ToLower();
-            zone = await db.CoverageZones.FirstOrDefaultAsync(z =>
-                z.IsActive && (z.City.ToLower().Contains(cityToken) || z.Name.ToLower().Contains(cityToken)));
-        }
+            var refClean = referredConsultantId.Trim();
+            var referred = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u =>
+                    u.IsActive &&
+                    u.Id == refClean &&
+                    (u.Role == UserRole.Consultant || u.Role == UserRole.Leader || u.Role == UserRole.Director));
 
-        var activeConsultants = await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && (u.Role == UserRole.Consultant || u.Role == UserRole.Leader))
-            .OrderBy(u => u.FullName)
-            .ThenBy(u => u.Id)
-            .ToListAsync();
-
-        if (activeConsultants.Count == 0)
-            return (null, zone);
-
-        List<User> pool = new();
-        if (zone != null)
-        {
-            var zLower = zone.Name.ToLower();
-            var cLower = zone.City.ToLower().Split(' ')[0];
-            pool = activeConsultants
-                .Where(u => u.Role == UserRole.Consultant &&
-                            (!string.IsNullOrWhiteSpace(u.Zone) &&
-                             (u.Zone.ToLower() == zLower || u.Zone.ToLower().Contains(cLower) || zLower.Contains(u.Zone.ToLower()))))
-                .ToList();
-
-            if (pool.Count == 0)
+            if (referred != null && HasValidWhatsapp(referred.Phone))
             {
-                pool = activeConsultants
-                    .Where(u => !string.IsNullOrWhiteSpace(u.Zone) &&
-                                (u.Zone.ToLower() == zLower || u.Zone.ToLower().Contains(cLower)))
-                    .ToList();
+                CoverageZone? refZone = null;
+                if (!string.IsNullOrWhiteSpace(coverageZoneId))
+                    refZone = await db.CoverageZones.AsNoTracking().FirstOrDefaultAsync(z => z.Id == coverageZoneId);
+                return new ZoneAssignmentResult(referred, refZone, referred.Phone, false, "enlace_asesora");
             }
         }
 
-        if (pool.Count == 0 && !string.IsNullOrEmpty(cleanCity))
+        // Escalón 1: Resolución exacta de Zona (por ID o nombre exacto 1:1; NUNCA subcadena de ciudad)
+        CoverageZone? zone = null;
+        if (!string.IsNullOrWhiteSpace(coverageZoneId))
         {
-            var cityToken = cleanCity.ToLower().Split(' ')[0];
-            pool = activeConsultants
-                .Where(u => !string.IsNullOrWhiteSpace(u.Zone) && u.Zone.ToLower().Contains(cityToken))
-                .ToList();
+            var zId = coverageZoneId.Trim();
+            zone = await db.CoverageZones.FirstOrDefaultAsync(z => z.IsActive && z.Id == zId);
         }
-
-        if (pool.Count == 0)
+        if (zone == null && !string.IsNullOrWhiteSpace(coverageZoneName))
         {
-            var consultantsOnly = activeConsultants.Where(u => u.Role == UserRole.Consultant).ToList();
-            pool = consultantsOnly.Count > 0 ? consultantsOnly : activeConsultants;
-        }
-
-        User picked;
-        if (zone != null && !string.IsNullOrWhiteSpace(zone.LastAssignedConsultantId))
-        {
-            var lastIdx = pool.FindIndex(u => u.Id == zone.LastAssignedConsultantId);
-            picked = pool[(lastIdx + 1) % pool.Count];
-        }
-        else
-        {
-            // Sin cursor de zona: asigna a quien tenga el último pedido web más antiguo para rotar equitativamente.
-            var lastAssignedTimes = await db.Orders.AsNoTracking()
-                .Where(o => o.Source == "web_catalogo")
-                .GroupBy(o => o.ConsultantId)
-                .Select(g => new { ConsultantId = g.Key, LastAt = g.Max(x => x.CreatedAt) })
-                .ToDictionaryAsync(x => x.ConsultantId, x => x.LastAt);
-
-            picked = pool
-                .OrderBy(u => lastAssignedTimes.TryGetValue(u.Id, out var dt) ? dt : DateTime.MinValue)
-                .ThenBy(u => u.FullName)
-                .First();
+            var zName = coverageZoneName.Trim().ToLower();
+            zone = await db.CoverageZones.FirstOrDefaultAsync(z => z.IsActive && z.Name.ToLower() == zName);
         }
 
         if (zone != null)
         {
-            zone.LastAssignedConsultantId = picked.Id;
+            var assignedUserIds = await db.UserCoverageZones.AsNoTracking()
+                .Where(uz => uz.ZoneId == zone.Id)
+                .Select(uz => uz.UserId)
+                .ToListAsync();
+
+            if (assignedUserIds.Count > 0)
+            {
+                var candidates = await db.Users.AsNoTracking()
+                    .Where(u => u.IsActive &&
+                                assignedUserIds.Contains(u.Id) &&
+                                (u.Role == UserRole.Consultant || u.Role == UserRole.Leader))
+                    .OrderBy(u => u.FullName)
+                    .ThenBy(u => u.Id)
+                    .ToListAsync();
+
+                var validPool = candidates.Where(u => HasValidWhatsapp(u.Phone)).ToList();
+                var consultantsInZone = validPool.Where(u => u.Role == UserRole.Consultant).ToList();
+                var rotationPool = consultantsInZone.Count > 0 ? consultantsInZone : validPool;
+
+                if (rotationPool.Count > 0)
+                {
+                    User picked;
+                    if (!string.IsNullOrWhiteSpace(zone.LastAssignedConsultantId))
+                    {
+                        var lastIdx = rotationPool.FindIndex(u => u.Id == zone.LastAssignedConsultantId);
+                        picked = rotationPool[(lastIdx + 1) % rotationPool.Count];
+                    }
+                    else
+                    {
+                        picked = rotationPool[0];
+                    }
+
+                    zone.LastAssignedConsultantId = picked.Id;
+                    return new ZoneAssignmentResult(picked, zone, picked.Phone, false, "rotacion_zona_exacta");
+                }
+            }
+
+            // Escalón 2A: Líder responsable explícitamente asignada al sector
+            if (!string.IsNullOrWhiteSpace(zone.ResponsibleLeaderId))
+            {
+                var respLeader = await db.Users.AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Id == zone.ResponsibleLeaderId && u.IsActive);
+                if (respLeader != null && HasValidWhatsapp(respLeader.Phone))
+                {
+                    var wp = HasValidWhatsapp(zone.FallbackWhatsapp) ? zone.FallbackWhatsapp : respLeader.Phone;
+                    return new ZoneAssignmentResult(respLeader, zone, wp, true, "escalado_lider_zona");
+                }
+            }
         }
 
-        return (picked, zone);
+        // Escalón 2B: Coordinación Central (Directora activa). JAMÁS asigna consultoras de otros sectores/veredas.
+        var director = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.Role == UserRole.Director)
+            .OrderBy(u => u.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        var effectiveWp = (zone != null && HasValidWhatsapp(zone.FallbackWhatsapp))
+            ? zone.FallbackWhatsapp
+            : director?.Phone;
+
+        return new ZoneAssignmentResult(director, zone, effectiveWp, true, "coordinacion_central");
     }
 
     public static async Task CreateWebOrderNotificationsAsync(
         AppDbContext db,
         Order order,
         User assignedConsultant,
-        string effectiveZone)
+        string effectiveZone,
+        bool escalatedToCoordination)
     {
+        var notifIdSuffix = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (escalatedToCoordination)
+        {
+            await db.Notifications.AddAsync(new SystemNotification
+            {
+                Id = $"notif-ord-{order.Id}-coord",
+                TargetRole = AuthRoles.Director,
+                Type = "pedido_sin_cobertura_local",
+                Title = $"Coordinación directa requerida ({effectiveZone})",
+                Message = $"El pedido {order.InvoiceNumber} de {order.ClientName} (${order.TotalAmount:N0} COP) llegó a coordinación porque \"{effectiveZone}\" no tiene consultoras activas asignadas.",
+                ReferenceId = order.Id,
+                TargetRoute = "/admin/ventas",
+                CreatedAt = DateTime.UtcNow
+            });
+            return;
+        }
+
         await db.Notifications.AddAsync(new SystemNotification
         {
-            Id = $"notif-ord-{order.Id}-c",
+            Id = $"notif-ord-{order.Id}-c-{notifIdSuffix}",
             UserId = assignedConsultant.Id,
             Type = "pedido_asignado",
-            Title = "Nuevo pedido web asignado en tu zona",
+            Title = "Nuevo pedido web asignado en tu sector",
             Message = $"{order.ClientName} ({effectiveZone}) realizó el pedido {order.InvoiceNumber} por ${order.TotalAmount:N0} COP.",
             ReferenceId = order.Id,
             TargetRoute = "/consultora/ventas",
@@ -127,11 +174,11 @@ public static class ZoneOrderAssignmentHelper
         {
             await db.Notifications.AddAsync(new SystemNotification
             {
-                Id = $"notif-ord-{order.Id}-l",
+                Id = $"notif-ord-{order.Id}-l-{notifIdSuffix}",
                 UserId = assignedConsultant.LeaderId,
                 Type = "pedido_equipo",
                 Title = "Nuevo pedido asignado a tu equipo de zona",
-                Message = $"Rotación automática en {effectiveZone}: {assignedConsultant.FullName} atenderá el pedido {order.InvoiceNumber} (${order.TotalAmount:N0} COP).",
+                Message = $"Rotación estricta en {effectiveZone}: {assignedConsultant.FullName} atenderá el pedido {order.InvoiceNumber} (${order.TotalAmount:N0} COP).",
                 ReferenceId = order.Id,
                 TargetRoute = "/consultora",
                 CreatedAt = DateTime.UtcNow

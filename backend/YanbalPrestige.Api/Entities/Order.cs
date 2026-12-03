@@ -83,6 +83,10 @@ public class Order
     [MaxLength(100)]
     public string CoverageZone { get; set; } = string.Empty;
 
+    [Column("zona_id")]
+    [MaxLength(50)]
+    public string? CoverageZoneId { get; set; }
+
     [Column("idempotency_key")]
     [MaxLength(100)]
     public string? IdempotencyKey { get; set; }

@@ -27,7 +27,7 @@ public static class DbInitializer
                 Role = UserRole.Director,
                 Phone = "+57 312 456 7890",
                 DocumentId = "1020304050",
-                Zone = "Zona 12 - Bogotá Norte",
+                Zone = "Neiva - Coordinación Central",
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };
@@ -41,7 +41,7 @@ public static class DbInitializer
                 Role = UserRole.Consultant,
                 Phone = "+57 300 123 4567",
                 DocumentId = "1098765432",
-                Zone = "Zona 12 - Suba",
+                Zone = "Neiva - Zona Sur",
                 IsActive = true,
                 LeaderId = "usr-leader-andrea",
                 CreatedAt = DateTime.UtcNow
@@ -56,7 +56,7 @@ public static class DbInitializer
                 Role = UserRole.Leader,
                 Phone = "+57 320 888 9900",
                 DocumentId = "52890123",
-                Zone = "Zona 15 - Medellín",
+                Zone = "Neiva - Centro y Occidente",
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };
@@ -70,7 +70,7 @@ public static class DbInitializer
                 Role = UserRole.Consultant,
                 Phone = "+57 312 555 7788",
                 DocumentId = "1017888999",
-                Zone = "Zona 15 - Envigado",
+                Zone = "Neiva - Zona Norte",
                 IsActive = true,
                 LeaderId = "usr-leader-andrea",
                 CreatedAt = DateTime.UtcNow
@@ -85,7 +85,7 @@ public static class DbInitializer
                 Role = UserRole.Consultant,
                 Phone = "+57 300 111 2233",
                 DocumentId = "1122334455",
-                Zone = "Zona 12 - Usaquén",
+                Zone = "Corregimiento El Caguán",
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };
@@ -99,7 +99,7 @@ public static class DbInitializer
                 Role = UserRole.Assistant,
                 Phone = "+57 311 444 5566",
                 DocumentId = "1033445566",
-                Zone = "Zona 12 - Bogotá",
+                Zone = "Sede Neiva",
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow
             };
