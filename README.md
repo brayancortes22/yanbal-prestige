@@ -128,7 +128,7 @@ yanbal-prestige/
 │   │   │   ├── about/            # AboutTimelineChapter y AboutWorkShowcase (escenas reales editables en CMS)
 │   │   │   ├── common/           # BrandLogo (SVG transparente), Header (<aside>+<header> fijos y --site-sticky-offset), Footer, BrandLoaderOverlay, NotificationBell (modal móvil), BackendStatusBanner, ThemeToggleButton, FloralAmbientLayer, ScrollContextStage, PageAtmosphericHeader, AtmosphericChapterSection, ThreeErrorBoundary
 │   │   │   ├── cart/             # CartDrawer, CartItemRow, CheckoutZoneSelector, OrderCheckoutModal
-│   │   │   ├── home/             # HeroSlider, LineAccordion, BotanicalChapterCard, ZorvelaStageOverlay (desktop/tablet/móvil) y Videos
+│   │   │   ├── home/             # HeroSlider, LineAccordion, BotanicalChapterCard, ZorvelaStageOverlay (metamorfosis multi-producto 60 FPS) y Videos
 │   │   │   ├── catalog/          # CatalogFilters, CatalogConciergeBand, ProductCard, CatalogLoadMoreBar, ProductModal
 │   │   │   ├── events/           # EventListCard, eventUtils (capacidad, agenda y formato)
 │   │   │   ├── join/             # JoinFlipCards, JoinRoleCard, JoinForm.tsx (Honeypot + Ley 1581 Habeas Data)
@@ -160,7 +160,7 @@ yanbal-prestige/
 │   │   ├── scenes/               # GoldDustScene.ts (Three.js lazy GPU particles con dispose & offscreen pause)
 │   │   ├── shaders/              # goldDustShader.ts (GLSL)
 │   │   ├── context/              # CartContext.tsx, AuthContext.tsx, ConfigContext.tsx y ThemeContext.tsx (Claro/Oscuro auto + manual)
-│   │   ├── data/                 # catalogData.ts, aboutScenes.ts y homeMotionKeyframes.ts (poses scroll-driven desktop/tablet/móvil)
+│   │   ├── data/                 # catalogData.ts, aboutScenes.ts, homeMotionKeyframes.ts y homeStageSubjects.ts (siluetas por categoría CMS)
 │   │   ├── utils/                # apiBase.ts (proxy LAN same-origin), routeScope.ts (rutas operativas) y telemetryTracker.ts
 │   │   ├── types/                # index.ts (Contratos TypeScript estrictos)
 │   │   └── App.tsx               # Enrutador principal BrowserRouter con rutas protegidas

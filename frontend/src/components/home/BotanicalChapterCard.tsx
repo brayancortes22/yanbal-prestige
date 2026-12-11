@@ -42,6 +42,7 @@ export const BotanicalChapterCard: React.FC<Props> = ({
     <article
       id={`linea-${line.id}`}
       data-stage-section={`chapter-${index}`}
+      data-stage-category={line.categoryFilter}
       data-stage-theme={isDark ? 'dark' : 'light'}
       className={`relative flex min-h-[78vh] items-center overflow-hidden border-b transition-colors duration-500 ${
         isDark

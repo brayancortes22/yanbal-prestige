@@ -20,6 +20,7 @@ export const DigitalCatalogBanner: React.FC = () => {
   return (
     <section
       data-stage-section="catalog"
+      data-stage-category="none"
       data-stage-theme="dark"
       className="relative flex min-h-[76vh] items-center overflow-hidden border-b border-stone-800 bg-[#1E1113] text-[#FAF8F5]"
     >
