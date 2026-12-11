@@ -40,7 +40,7 @@ export const HeroSlider: React.FC = () => {
       data-stage-section="hero"
       data-stage-category="hero"
       data-stage-theme="light"
-      className="relative flex min-h-[82vh] items-center overflow-hidden border-b border-stone-200/70 bg-brand-cream dark:border-white/10 dark:bg-[#140C0E] sm:min-h-[88vh]"
+      className="relative flex min-h-[82svh] items-center overflow-hidden border-b border-stone-200/70 bg-brand-cream dark:border-white/10 dark:bg-[#140C0E] sm:min-h-[88svh]"
     >
       {/* Layer 0: Bokeh Silk Champagne (Claro) / Nocturnal Bokeh (Oscuro) */}
       <div className="pointer-events-none absolute inset-0 z-0">
@@ -79,20 +79,20 @@ export const HeroSlider: React.FC = () => {
 
       {/* Layer 2: Flores y pétalos botánicos visibles en móvil, tablet y desktop */}
       <img
-        src="/images/home/petal-orchid-cutout.png"
+        src="/images/home/petal-orchid-cutout.webp"
         alt=""
         aria-hidden="true"
         data-parallax-speed="-0.16"
         data-parallax-rotate="7"
-        className="pointer-events-none absolute -bottom-6 -left-6 z-[6] w-24 select-none opacity-65 drop-shadow-[0_18px_28px_rgba(59,36,29,0.14)] sm:w-32 xl:-bottom-10 xl:-left-10 xl:w-44 xl:opacity-75"
+        className="pointer-events-none absolute -bottom-6 -left-6 z-[6] w-24 select-none opacity-65 md:drop-shadow-[0_18px_28px_rgba(59,36,29,0.14)] sm:w-32 xl:-bottom-10 xl:-left-10 xl:w-44 xl:opacity-75"
       />
       <img
-        src="/images/home/floral-camellia-cutout.png"
+        src="/images/home/floral-camellia-cutout.webp"
         alt=""
         aria-hidden="true"
         data-parallax-speed="0.14"
         data-parallax-rotate="-6"
-        className="pointer-events-none absolute right-2 top-3 z-[6] w-24 select-none opacity-75 drop-shadow-[0_14px_24px_rgba(59,36,29,0.18)] sm:w-32 lg:right-6 lg:w-40 xl:right-8 xl:w-48"
+        className="pointer-events-none absolute right-2 top-3 z-[6] w-24 select-none opacity-75 md:drop-shadow-[0_14px_24px_rgba(59,36,29,0.18)] sm:w-32 lg:right-6 lg:w-40 xl:right-8 xl:w-48"
       />
 
       {/* Contenido en z-30 siempre legible sobre el fondo y el escenario 3D */}
@@ -182,19 +182,14 @@ export const HeroSlider: React.FC = () => {
             )}
           </div>
 
-          {/* Vitrina abierta reservada en móvil (<768px) para que ZorvelaStageOverlay anime la botella */}
+          {/* Vitrina abierta reservada en móvil (<768px) para que ZorvelaStageOverlay anime la pieza */}
           <div className="relative flex min-h-[245px] items-center justify-center pt-4 md:hidden" aria-hidden="true">
             <div
-              className="pointer-events-none h-44 w-44 rounded-full opacity-55 blur-2xl"
+              className="pointer-events-none h-48 w-48 rounded-full opacity-75"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(232, 212, 139, 0.55) 0%, rgba(232, 93, 54, 0.16) 60%, transparent 78%)',
+                  'radial-gradient(closest-side, rgba(232, 212, 139, 0.42) 0%, rgba(232, 93, 54, 0.12) 52%, transparent 100%)',
               }}
-            />
-            <img
-              src="/images/home/petal-orchid-cutout.png"
-              alt=""
-              className="pointer-events-none absolute -left-2 bottom-2 w-28 opacity-85 drop-shadow-xl"
             />
           </div>
 

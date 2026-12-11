@@ -10,9 +10,9 @@ interface FloralAmbientLayerProps {
 }
 
 const FLORAL_ASSETS: Record<Exclude<FloralAssetKind, 'none'>, string> = {
-  orchid: '/images/home/petal-orchid-cutout.png',
-  marigold: '/images/home/petal-marigold-cutout.png',
-  camellia: '/images/home/floral-camellia-cutout.png',
+  orchid: '/images/home/petal-orchid-cutout.webp',
+  marigold: '/images/home/petal-marigold-cutout.webp',
+  camellia: '/images/home/floral-camellia-cutout.webp',
 };
 
 /**
@@ -60,7 +60,7 @@ export const FloralAmbientLayer: React.FC<FloralAmbientLayerProps> = ({
           aria-hidden="true"
           data-parallax-speed={petalSide === 'left' ? '-0.18' : '0.16'}
           data-parallax-rotate={petalSide === 'left' ? '8' : '-8'}
-          className={`pointer-events-none absolute bottom-2 sm:bottom-3 z-[3] w-20 sm:w-28 lg:w-40 xl:w-44 select-none drop-shadow-2xl ${
+          className={`pointer-events-none absolute bottom-2 sm:bottom-3 z-[3] w-20 sm:w-28 lg:w-40 xl:w-44 select-none md:drop-shadow-2xl ${
             petal === 'camellia' ? 'w-24 sm:w-32 lg:w-44' : ''
           } ${
             petalSide === 'left' ? 'left-1 sm:left-4' : 'right-1 sm:right-4'

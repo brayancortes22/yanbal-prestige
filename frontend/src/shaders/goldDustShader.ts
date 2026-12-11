@@ -4,6 +4,7 @@ export const GOLD_DUST_VERTEX = /* glsl */ `
   uniform vec2 uMouse;
   uniform float uReducedMotion;
   uniform float uPixelRatio;
+  uniform float uPointCap;
 
   attribute float aScale;
   attribute float aSeed;
@@ -25,7 +26,7 @@ export const GOLD_DUST_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mvPosition;
 
     float depthFade = clamp(1.0 / max(-mvPosition.z * 0.22, 0.75), 0.35, 1.25);
-    gl_PointSize = clamp(aScale * 22.0 * uPixelRatio * depthFade, 2.0, 26.0);
+    gl_PointSize = clamp(aScale * 20.0 * uPixelRatio * depthFade, 2.0, uPointCap);
 
     float twinkle = 0.68 + 0.32 * sin(t * 1.4 + aSeed * 18.0);
     vAlpha = twinkle * (0.35 + aSeed * 0.55);

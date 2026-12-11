@@ -128,7 +128,7 @@ yanbal-prestige/
 │   │   │   ├── about/            # AboutTimelineChapter y AboutWorkShowcase (escenas reales editables en CMS)
 │   │   │   ├── common/           # BrandLogo (SVG transparente), Header (<aside>+<header> fijos y --site-sticky-offset), Footer, BrandLoaderOverlay, NotificationBell (modal móvil), BackendStatusBanner, ThemeToggleButton, FloralAmbientLayer, ScrollContextStage, PageAtmosphericHeader, AtmosphericChapterSection, ThreeErrorBoundary
 │   │   │   ├── cart/             # CartDrawer, CartItemRow, CheckoutZoneSelector, OrderCheckoutModal
-│   │   │   ├── home/             # HeroSlider, LineAccordion, BotanicalChapterCard, ZorvelaStageOverlay (metamorfosis multi-producto 60 FPS) y Videos
+│   │   │   ├── home/             # HeroSlider, LineAccordion, BotanicalChapterCard, ZorvelaStageOverlay (metamorfosis WebP RGBA sin reflows) y Videos
 │   │   │   ├── catalog/          # CatalogFilters, CatalogConciergeBand, ProductCard, CatalogLoadMoreBar, ProductModal
 │   │   │   ├── events/           # EventListCard, eventUtils (capacidad, agenda y formato)
 │   │   │   ├── join/             # JoinFlipCards, JoinRoleCard, JoinForm.tsx (Honeypot + Ley 1581 Habeas Data)
@@ -156,8 +156,8 @@ yanbal-prestige/
 │   │   │   │   └── ConsultantCatalogView.tsx  # Buscador rápido de códigos SKU
 │   │   │   └── auth/
 │   │   │       └── ResetPasswordView.tsx      # Cambio de clave por PIN OTP (Cero SMTP)
-│   │   ├── hooks/                # useCacheSync.ts, useIdleTimer.ts, useMaintenanceGate.ts, useTheme.ts, useScrollChoreography.ts y usePointerParallax.ts
-│   │   ├── scenes/               # GoldDustScene.ts (Three.js lazy GPU particles con dispose & offscreen pause)
+│   │   ├── hooks/                # useCacheSync.ts, useIdleTimer.ts, useMaintenanceGate.ts, useTheme.ts, useScrollChoreography.ts (rAF batched) y usePointerParallax.ts
+│   │   ├── scenes/               # GoldDustScene.ts (Three.js lazy GPU particles con tope móvil 30 FPS / dpr=1 & dispose)
 │   │   ├── shaders/              # goldDustShader.ts (GLSL)
 │   │   ├── context/              # CartContext.tsx, AuthContext.tsx, ConfigContext.tsx y ThemeContext.tsx (Claro/Oscuro auto + manual)
 │   │   ├── data/                 # catalogData.ts, aboutScenes.ts, homeMotionKeyframes.ts y homeStageSubjects.ts (siluetas por categoría CMS)

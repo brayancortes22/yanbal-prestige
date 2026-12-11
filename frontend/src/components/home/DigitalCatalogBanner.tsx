@@ -22,7 +22,7 @@ export const DigitalCatalogBanner: React.FC = () => {
       data-stage-section="catalog"
       data-stage-category="none"
       data-stage-theme="dark"
-      className="relative flex min-h-[76vh] items-center overflow-hidden border-b border-stone-800 bg-[#1E1113] text-[#FAF8F5]"
+      className="relative flex min-h-[76svh] items-center overflow-hidden border-b border-stone-800 bg-[#1E1113] text-[#FAF8F5]"
     >
       <div className="pointer-events-none absolute inset-0 z-0">
         <img
@@ -40,12 +40,12 @@ export const DigitalCatalogBanner: React.FC = () => {
       </div>
 
       <img
-        src="/images/home/petal-marigold-cutout.png"
+        src="/images/home/petal-marigold-cutout.webp"
         alt=""
         aria-hidden="true"
         data-parallax-speed="-0.18"
         data-parallax-rotate="-8"
-        className="pointer-events-none absolute -bottom-4 right-2 z-[6] w-24 select-none opacity-75 drop-shadow-2xl sm:w-32 lg:-bottom-6 lg:right-6 lg:w-44"
+        className="pointer-events-none absolute -bottom-4 right-2 z-[6] w-24 select-none opacity-75 md:drop-shadow-2xl sm:w-32 lg:-bottom-6 lg:right-6 lg:w-44"
       />
 
       <div className="relative z-30 mx-auto w-full max-w-7xl px-5 py-16 sm:px-10 sm:py-24 lg:px-14">

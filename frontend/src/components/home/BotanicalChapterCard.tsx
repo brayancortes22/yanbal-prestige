@@ -35,8 +35,8 @@ export const BotanicalChapterCard: React.FC<Props> = ({
   const contentRight = index % 2 === 0;
   const petalSrc =
     index % 2 === 0
-      ? '/images/home/petal-marigold-cutout.png'
-      : '/images/home/petal-orchid-cutout.png';
+      ? '/images/home/petal-marigold-cutout.webp'
+      : '/images/home/petal-orchid-cutout.webp';
 
   return (
     <article
@@ -44,7 +44,7 @@ export const BotanicalChapterCard: React.FC<Props> = ({
       data-stage-section={`chapter-${index}`}
       data-stage-category={line.categoryFilter}
       data-stage-theme={isDark ? 'dark' : 'light'}
-      className={`relative flex min-h-[78vh] items-center overflow-hidden border-b transition-colors duration-500 ${
+      className={`relative flex min-h-[78svh] items-center overflow-hidden border-b transition-colors duration-500 ${
         isDark
           ? 'border-stone-800 bg-[#1E1113] text-[#FAF8F5]'
           : 'border-stone-200/70 bg-brand-cream text-stone-900 dark:border-white/10 dark:bg-[#140C0E] dark:text-[#FAF8F5]'
@@ -93,7 +93,7 @@ export const BotanicalChapterCard: React.FC<Props> = ({
         aria-hidden="true"
         data-parallax-speed={contentRight ? '-0.2' : '0.18'}
         data-parallax-rotate={contentRight ? '8' : '-8'}
-        className={`pointer-events-none absolute bottom-3 z-[6] w-24 select-none opacity-75 drop-shadow-2xl sm:w-28 md:w-32 lg:w-36 xl:w-48 ${
+        className={`pointer-events-none absolute bottom-3 z-[6] w-24 select-none opacity-75 md:drop-shadow-2xl sm:w-28 md:w-32 lg:w-36 xl:w-48 ${
           contentRight ? 'left-3 md:left-6' : 'right-3 md:right-6'
         }`}
       />
