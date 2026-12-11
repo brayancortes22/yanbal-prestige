@@ -38,6 +38,7 @@ export const HeroSlider: React.FC = () => {
   return (
     <section
       data-stage-section="hero"
+      data-stage-category="hero"
       data-stage-theme="light"
       className="relative flex min-h-[82vh] items-center overflow-hidden border-b border-stone-200/70 bg-brand-cream dark:border-white/10 dark:bg-[#140C0E] sm:min-h-[88vh]"
     >

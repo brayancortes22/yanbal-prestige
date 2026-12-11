@@ -85,6 +85,7 @@ export const VideoSection: React.FC = () => {
   return (
     <section
       data-stage-section="videos"
+      data-stage-category="none"
       data-stage-theme="light"
       className="relative overflow-hidden bg-brand-cream py-20 sm:py-24 dark:bg-[#140C0E]"
     >
