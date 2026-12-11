@@ -1,4 +1,5 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+import { buildApiUrl, isApiConfigured } from './apiBase';
+
 const SESSION_KEY = 'yp_telemetry_sid';
 const MAX_BATCH = 8;
 const FLUSH_MS = 3000;
@@ -66,7 +67,7 @@ export const flushTelemetryQueue = (): void => {
     window.clearTimeout(flushTimer);
     flushTimer = null;
   }
-  if (!API_BASE_URL || queue.length === 0) return;
+  if (!isApiConfigured() || queue.length === 0) return;
 
   const batch = queue.slice(0, 25);
   queue = queue.slice(25);
@@ -76,7 +77,7 @@ export const flushTelemetryQueue = (): void => {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  void fetch(`${API_BASE_URL}/api/Telemetry/events`, {
+  void fetch(buildApiUrl('/api/Telemetry/events'), {
     method: 'POST',
     headers,
     body: JSON.stringify({ events: batch }),
@@ -87,7 +88,7 @@ export const flushTelemetryQueue = (): void => {
 };
 
 export const trackActivity = (input: TelemetryTrackInput): void => {
-  if (typeof window === 'undefined' || !API_BASE_URL) return;
+  if (typeof window === 'undefined' || !isApiConfigured()) return;
 
   const currentRoute = input.route || window.location.pathname || '/';
   const metadataJson = input.metadata
@@ -129,6 +130,17 @@ export const trackRouteView = (pathname: string): void => {
   });
 };
 
+export type BackendAvailabilityReason = 'offline' | 'db_unavailable' | 'maintenance';
+
+export interface BackendStatusSignal {
+  online: boolean;
+  reason?: BackendAvailabilityReason;
+  message?: string;
+}
+
+export const MAINTENANCE_CHANNEL_NAME = 'zorvela_maintenance';
+export const MAINTENANCE_SYNC_KEY = 'yp_maintenance_sync';
+
 export const dispatchMaintenanceSignal = (payload: {
   active: boolean;
   message?: string;
@@ -136,6 +148,27 @@ export const dispatchMaintenanceSignal = (payload: {
 }): void => {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('zorvela:maintenance', { detail: payload }));
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(MAINTENANCE_CHANNEL_NAME);
+      channel.postMessage(payload);
+      channel.close();
+    }
+    localStorage.setItem(MAINTENANCE_SYNC_KEY, String(Date.now()));
+  } catch {
+    // Ignorar si BroadcastChannel o storage están restringidos
+  }
+};
+
+export const dispatchBackendStatusSignal = (payload: BackendStatusSignal): void => {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('zorvela:backend-status', { detail: payload }));
+};
+
+const isTransientHmrError = (message: string, filename = ''): boolean => {
+  if (!import.meta.env.DEV) return false;
+  if (filename.includes('?t=')) return true;
+  return /(?:debe usarse dentro de|must be used within)\s+\w+Provider/i.test(message);
 };
 
 export const installGlobalErrorListeners = (): void => {
@@ -143,11 +176,14 @@ export const installGlobalErrorListeners = (): void => {
   listenersInstalled = true;
 
   window.addEventListener('error', (ev) => {
+    const message = ev.message || 'Error en script';
+    const filename = ev.filename || 'app';
+    if (isTransientHmrError(message, filename)) return;
     trackActivity({
       category: 'js_error',
       severity: 'error',
       action: 'JS_RUNTIME_ERROR',
-      detail: `${ev.message || 'Error en script'} (${ev.filename || 'app'}:${ev.lineno || 0})`,
+      detail: `${message} (${filename}:${ev.lineno || 0})`,
     });
   });
 
@@ -158,6 +194,7 @@ export const installGlobalErrorListeners = (): void => {
         : typeof ev.reason === 'string'
           ? ev.reason
           : 'Promesa rechazada sin capturar';
+    if (isTransientHmrError(reason)) return;
     trackActivity({
       category: 'js_error',
       severity: 'error',

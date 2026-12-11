@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Mail, KeyRound, ArrowRight, ShieldCheck, FlaskConical } from 'lucide-react';
+import { Mail, KeyRound, ArrowRight, ShieldCheck, FlaskConical, WifiOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { isApiConfigured } from '../../services/api';
+import { api, isApiConfigured } from '../../services/api';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { BRAND_CONFIG } from '../../data/brandConfig';
 import type { UserRole } from '../../types';
+import type { BackendStatusSignal } from '../../utils/telemetryTracker';
 
 /**
  * Cuentas de demostración exactas (no coincidencias por substring).
@@ -52,6 +53,24 @@ export const AdminLoginView: React.FC = () => {
   const { login, loginWithApi } = useAuth();
   const navigate = useNavigate();
   const apiMode = isApiConfigured();
+  const [backendOffline, setBackendOffline] = useState(false);
+
+  useEffect(() => {
+    if (!apiMode) return;
+    let active = true;
+    void api.checkHealth().then((health) => {
+      if (active) setBackendOffline(!health?.status);
+    });
+    const onStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent<BackendStatusSignal>).detail;
+      if (detail) setBackendOffline(!detail.online);
+    };
+    window.addEventListener('zorvela:backend-status', onStatus);
+    return () => {
+      active = false;
+      window.removeEventListener('zorvela:backend-status', onStatus);
+    };
+  }, [apiMode]);
 
   const redirectByRole = (role: UserRole) => {
     // La líder de zona vende igual que una consultora y además ve su equipo.
@@ -99,7 +118,7 @@ export const AdminLoginView: React.FC = () => {
 
   return (
     <div className="flex min-h-[75vh] items-center justify-center bg-brand-cream px-4 py-20 animate-fadeIn">
-      <div className="w-full max-w-md space-y-5 rounded-3xl border border-stone-200 bg-white p-8 shadow-2xl sm:p-10">
+      <div className="w-full max-w-md space-y-5 rounded-3xl border border-stone-200 bg-white text-stone-900 p-8 shadow-2xl sm:p-10">
         <div className="space-y-2 text-center">
           <div className="flex justify-center pb-1">
             <BrandLogo variant="light" size="lg" showTagline={false} />
@@ -113,10 +132,17 @@ export const AdminLoginView: React.FC = () => {
         </div>
 
         {apiMode ? (
-          <div className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-800">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Conexión segura con la API verificada
-          </div>
+          backendOffline ? (
+            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-semibold text-rose-800">
+              <WifiOff className="h-3.5 w-3.5" />
+              Servidor (backend) apagado o sin conexión
+            </div>
+          ) : (
+            <div className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-800">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Conexión segura con la API verificada
+            </div>
+          )
         ) : (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] leading-relaxed text-amber-900">
             <FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0" />

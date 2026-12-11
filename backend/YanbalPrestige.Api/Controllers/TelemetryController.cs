@@ -75,4 +75,15 @@ public class TelemetryController : ControllerBase
         await _audit.LogAsync(actorId, "PURGAR_TELEMETRIA", "registro_actividad_usuarios", null, new { daysOlderThan, deleted }, ip);
         return Ok(new { deleted, daysOlderThan });
     }
+
+    [HttpDelete("errors")]
+    [Authorize(Roles = AuthRoles.Developer)]
+    public async Task<IActionResult> PurgeResolvedErrors()
+    {
+        var deleted = await _telemetry.PurgeErrorsAsync(HttpContext.RequestAborted);
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        await _audit.LogAsync(actorId, "DEPURAR_ERRORES_TELEMETRIA", "registro_actividad_usuarios", null, new { deleted }, ip);
+        return Ok(new { deleted });
+    }
 }

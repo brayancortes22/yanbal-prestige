@@ -281,6 +281,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 // 11. Pipeline de Middlewares
 app.UseStaticFiles(); // Servir /uploads/ directamente desde el VPS
 app.UseCors("AllowFrontend");
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -304,6 +305,13 @@ static async Task<bool> TryInitializeDatabaseAsync(IServiceProvider rootServices
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.EnsureCreated();
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS configuracion_secciones (
+                clave VARCHAR(80) NOT NULL PRIMARY KEY,
+                contenido_json LONGTEXT NOT NULL,
+                actualizado_en DATETIME(6) NOT NULL,
+                actualizado_por VARCHAR(120) NULL
+            ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
         await DbInitializer.SeedAsync(db);
         Console.WriteLine("[DB] MySQL conectado y esquema 3NF sincronizado correctamente.");
         return true;

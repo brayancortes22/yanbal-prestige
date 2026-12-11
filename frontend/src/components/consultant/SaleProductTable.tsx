@@ -6,6 +6,7 @@ import { PRODUCT_CATEGORIES } from '../../data/categories';
 
 interface SaleProductTableProps {
   products: Product[];
+  cartQuantities?: Record<string, number>;
   onAdd: (product: Product, quantity: number) => void;
 }
 
@@ -18,7 +19,11 @@ const categories = [
  * Tabla de referencias con foto, pensada para una página completa de venta.
  * Cada fila tiene su propia cantidad y botón de agregar.
  */
-export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, onAdd }) => {
+export const SaleProductTable: React.FC<SaleProductTableProps> = ({
+  products,
+  cartQuantities,
+  onAdd,
+}) => {
   const [term, setTerm] = useState('');
   const [category, setCategory] = useState('todas');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -82,8 +87,8 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-stone-200">
-        <div className="max-h-[420px] overflow-y-auto">
-          <table className="w-full text-left text-xs">
+        <div className="max-h-[420px] overflow-x-auto overflow-y-auto">
+          <table className="w-full min-w-[560px] text-left text-xs">
             <thead className="sticky top-0 z-10 border-b border-stone-200 bg-stone-50 text-[10px] font-semibold uppercase text-stone-500">
               <tr>
                 <th className="px-3 py-2.5">Foto</th>
@@ -103,6 +108,7 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
               ) : (
                 filtered.map((product) => {
                   const isOut = typeof product.stock === 'number' && product.stock <= 0;
+                  const inCartQty = cartQuantities?.[product.id] ?? 0;
                   return (
                   <tr key={product.id} className={`hover:bg-stone-50/60 ${isOut ? 'opacity-60' : ''}`}>
                     <td className="px-3 py-2">
@@ -126,6 +132,11 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
                         {typeof product.stock === 'number' && (
                           <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${isOut ? 'bg-rose-100 text-rose-700' : 'bg-stone-100 text-stone-600'}`}>
                             {isOut ? 'Agotado' : `Stock: ${product.stock}`}
+                          </span>
+                        )}
+                        {inCartQty > 0 && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                            En pedido: {inCartQty}
                           </span>
                         )}
                       </div>
@@ -163,7 +174,7 @@ export const SaleProductTable: React.FC<SaleProductTableProps> = ({ products, on
                         </button>
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
                       <button
                         type="button"
                         disabled={isOut}

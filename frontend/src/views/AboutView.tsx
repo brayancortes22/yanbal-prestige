@@ -2,126 +2,150 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Award, ArrowRight } from 'lucide-react';
 import { useConfig } from '../context/ConfigContext';
+import { DEFAULT_ABOUT_SCENES, DEFAULT_ABOUT_TIMELINE } from '../data/aboutScenes';
+import { PageAtmosphericHeader } from '../components/common/PageAtmosphericHeader';
+import { AtmosphericChapterSection } from '../components/common/AtmosphericChapterSection';
+import { ScrollContextStage, type ScrollStageChapter } from '../components/common/ScrollContextStage';
+import { AboutTimelineChapter } from '../components/about/AboutTimelineChapter';
+import { AboutWorkShowcase } from '../components/about/AboutWorkShowcase';
+import {
+  usePrefersReducedMotion,
+  useScrollChoreography,
+} from '../hooks/useScrollChoreography';
 
-const DEFAULT_TIMELINE = [
-  { year: '2018', title: 'Nace la red', text: 'Un grupo pequeño de consultoras decide acompañar a sus clientas con asesoría real, no solo con un catálogo.' },
-  { year: '2021', title: 'Formación continua', text: 'Creamos rutinas de capacitación en dermocosmética, ventas y liderazgo para cada nueva integrante.' },
-  { year: '2024', title: 'Liderazgo de zona', text: 'Las líderes acompañan equipos completos, revisan metas y comparten buenas prácticas cada campaña.' },
-  { year: '2026', title: 'Comunidad digital', text: 'Digitalizamos catálogo, pedidos, abonos y facturas para que comprar y vender sea más claro y rápido.' },
+const ABOUT_STAGE_CHAPTERS: ScrollStageChapter[] = [
+  { sectionKey: 'about-work', number: '02', label: 'Así Trabajamos', note: 'Escenas reales' },
+  { sectionKey: 'about-timeline', number: '03', label: 'Trayectoria', note: 'Pilares ZORVELA' },
+  { sectionKey: 'about-manifesto', number: '04', label: 'Nuestra Misión', note: 'Asesoría cutánea' },
+  { sectionKey: 'about-impact', number: '05', label: 'Nuestro Impacto', note: 'Comunidad viva' },
 ];
 
 export const AboutView: React.FC = () => {
   const navigate = useNavigate();
   const { aboutContent } = useConfig();
-  const timelineItems = aboutContent.timeline?.length ? aboutContent.timeline : DEFAULT_TIMELINE;
+  const reducedMotion = usePrefersReducedMotion();
+  const timelineItems =
+    aboutContent.timeline?.length ? aboutContent.timeline : DEFAULT_ABOUT_TIMELINE;
+  const workScenes =
+    aboutContent.workScenes?.length ? aboutContent.workScenes : DEFAULT_ABOUT_SCENES;
+
+  useScrollChoreography(reducedMotion, `${timelineItems.length}-${workScenes.length}`);
 
   return (
-    <div className="py-16 bg-brand-cream min-h-[70vh] animate-fadeIn">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
-        
-        <div className="text-center max-w-2xl mx-auto space-y-3">
-          <span className="text-xs font-bold tracking-widest uppercase text-orange-600 block">
-            {aboutContent.historyTag}
-          </span>
-          <h1 className="font-editorial text-3xl sm:text-4xl text-stone-900 font-normal">
-            {aboutContent.historyTitle}
-          </h1>
-          <p className="text-stone-600 text-xs sm:text-sm leading-relaxed">
-            {aboutContent.historyDesc}
-          </p>
-        </div>
+    <div className="bg-brand-cream min-h-[75vh] animate-fadeIn">
+      <ScrollContextStage chapters={ABOUT_STAGE_CHAPTERS} />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="card-luxury p-8 rounded-3xl md:col-span-2 space-y-6 flex flex-col justify-between">
-            <div className="space-y-3">
-              <span className="text-xs font-bold text-orange-600 uppercase tracking-wider">
-                {aboutContent.missionTag}
-              </span>
-              <h3 className="font-editorial text-2xl sm:text-3xl font-bold text-stone-900">
-                {aboutContent.missionTitle}
-              </h3>
-              <p className="text-stone-600 text-xs sm:text-sm leading-relaxed">
-                {aboutContent.missionDesc}
-              </p>
-            </div>
+      <PageAtmosphericHeader
+        tone="silk"
+        stageNumber="01"
+        petal="camellia"
+        eyebrow={aboutContent.historyTag}
+        title={aboutContent.historyTitle}
+        subtitle={aboutContent.historyDesc}
+      />
 
-            <div className="pt-4 border-t border-stone-100 flex items-center gap-4">
+      {/* Capítulo 02 · Consultoras en Acción (Escenas Reales Editables por CMS) */}
+      <AtmosphericChapterSection
+        sectionKey="about-work"
+        theme="light"
+        chapterNumber="02"
+        petal="marigold"
+        petalSide="left"
+      >
+        <AboutWorkShowcase scenes={workScenes} />
+      </AtmosphericChapterSection>
+
+      {/* Capítulo 03 · Trayectoria continua y Pilares en Espresso Nocturno */}
+      <AboutTimelineChapter timelineItems={timelineItems} />
+
+      {/* Capítulo 04 · Manifiesto de Equipo & Asesoría Fisiológica */}
+      <AtmosphericChapterSection
+        sectionKey="about-manifesto"
+        theme="light"
+        chapterNumber="04"
+        petal="camellia"
+        petalSide="right"
+      >
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
+          <div className="stage-reveal space-y-6 lg:col-span-7">
+            <span className="inline-block text-xs font-bold uppercase tracking-widest text-brand-apricot-dark dark:text-brand-gold-soft">
+              {aboutContent.missionTag}
+            </span>
+            <h2 className="font-editorial text-3xl font-bold leading-tight text-stone-900 dark:text-[#FAF8F5] sm:text-4xl">
+              {aboutContent.missionTitle}
+            </h2>
+            <p className="max-w-2xl text-sm leading-relaxed text-stone-600 dark:text-stone-300 sm:text-base">
+              {aboutContent.missionDesc}
+            </p>
+
+            <div className="flex items-center gap-4 border-t border-[#E6DACD] pt-6 dark:border-white/10">
               <div className="flex -space-x-3">
-                <img className="w-12 h-12 rounded-full border-2 border-white object-cover" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80" alt="Líder" />
-                <img className="w-12 h-12 rounded-full border-2 border-white object-cover" src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=150&q=80" alt="Directora" />
-                <img className="w-12 h-12 rounded-full border-2 border-white object-cover" src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80" alt="Consultora" />
+                <img
+                  className="h-12 w-12 rounded-full border-2 border-brand-cream object-cover shadow-xs dark:border-[#1E1113]"
+                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80"
+                  alt="Líder"
+                />
+                <img
+                  className="h-12 w-12 rounded-full border-2 border-brand-cream object-cover shadow-xs dark:border-[#1E1113]"
+                  src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=150&q=80"
+                  alt="Directora"
+                />
+                <img
+                  className="h-12 w-12 rounded-full border-2 border-brand-cream object-cover shadow-xs dark:border-[#1E1113]"
+                  src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80"
+                  alt="Consultora"
+                />
               </div>
               <div>
-                <span className="text-xs font-bold text-stone-900 block">
+                <span className="block text-sm font-bold text-stone-900 dark:text-[#FAF8F5]">
                   {aboutContent.consultantsCountText}
                 </span>
-                <span className="text-[11px] text-stone-500">
+                <span className="text-xs text-stone-500 dark:text-stone-400">
                   Capacitadas continuamente en dermocosmética
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="card-luxury p-8 rounded-3xl space-y-6 flex flex-col justify-between">
+          <div className="stage-reveal specular-glass-warm flex flex-col justify-between space-y-6 rounded-3xl p-7 sm:p-8 lg:col-span-5">
             <div className="space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                <Award className="w-6 h-6" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-apricot-soft text-brand-apricot-dark dark:bg-white/10 dark:text-brand-gold-soft">
+                <Award className="h-6 w-6" />
               </div>
-              <span className="text-[11px] font-bold text-orange-600 uppercase block">{aboutContent.adviceTag}</span>
-              <h4 className="font-editorial text-xl font-bold text-stone-900">{aboutContent.adviceTitle}</h4>
-              <p className="text-stone-500 text-xs leading-relaxed">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-brand-apricot-dark dark:text-brand-gold-soft">
+                {aboutContent.adviceTag}
+              </span>
+              <h3 className="font-editorial text-2xl font-bold text-stone-900 dark:text-[#FAF8F5]">
+                {aboutContent.adviceTitle}
+              </h3>
+              <p className="text-xs leading-relaxed text-stone-600 dark:text-stone-300 sm:text-sm">
                 {aboutContent.adviceDesc}
               </p>
             </div>
 
             <button
+              type="button"
               onClick={() => navigate('/unete')}
-              className="text-xs font-bold text-orange-600 hover:text-orange-700 flex items-center gap-2 group cursor-pointer"
+              className="group inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-brand-apricot-dark transition-colors hover:text-brand-apricot dark:text-brand-gold-soft"
             >
               <span>Conoce el Plan de Carrera</span>
-              <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" />
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </button>
           </div>
         </div>
+      </AtmosphericChapterSection>
 
-        {/* Línea de tiempo dinámica */}
-        <section className="space-y-6">
-          <div className="text-center space-y-2">
-            <span className="text-xs font-bold tracking-widest uppercase text-orange-600">
-              Nuestra trayectoria
-            </span>
-            <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-stone-900">
-              Una red que crece contigo
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {timelineItems.map((item, idx) => (
-              <div key={`${item.year}-${idx}`} className="card-luxury rounded-3xl p-5 space-y-2">
-                <span className="font-mono text-xs font-bold text-orange-600">{item.year}</span>
-                <h3 className="font-editorial text-base font-bold text-stone-900">{item.title}</h3>
-                <p className="text-[11px] leading-relaxed text-stone-600">{item.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Diferenciadores */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {[
-            { title: 'Asesoría personalizada', text: 'Cada clienta recibe una recomendación según su tipo de piel, rutina y presupuesto. Sin ventas a ciegas.' },
-            { title: 'Productos 100 % originales', text: 'Trabajamos con catálogo y códigos oficiales Yanbal. Garantía de fábrica y trazabilidad por factura.' },
-            { title: 'Acompañamiento real', text: 'La consultora y su líder están disponibles por WhatsApp para resolver dudas, cambios y seguimiento.' },
-          ].map((item) => (
-            <div key={item.title} className="rounded-3xl border border-stone-200/80 bg-white p-6 shadow-xs space-y-2">
-              <h3 className="font-editorial text-base font-bold text-stone-900">{item.title}</h3>
-              <p className="text-xs leading-relaxed text-stone-600">{item.text}</p>
-            </div>
-          ))}
-        </section>
-
-        {/* Cifras y CTA */}
-        <section className="rounded-3xl bg-stone-900 p-8 text-white sm:p-10">
-          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+      {/* Capítulo 05 · Impacto & Cierre en Espresso Nocturno */}
+      <AtmosphericChapterSection
+        sectionKey="about-impact"
+        theme="dark"
+        chapterNumber="05"
+        petal="orchid"
+        petalSide="left"
+        compact
+      >
+        <div className="stage-reveal specular-glass-dark rounded-3xl p-7 sm:p-10">
+          <div className="grid grid-cols-2 gap-6 border-b border-white/15 pb-7 sm:grid-cols-4">
             {[
               { value: '6+', label: 'Años acompañando clientas' },
               { value: '4', label: 'Líneas de belleza' },
@@ -129,28 +153,37 @@ export const AboutView: React.FC = () => {
               { value: '30 días', label: 'Para reembolsos verificados' },
             ].map((stat) => (
               <div key={stat.label}>
-                <strong className="block font-editorial text-2xl text-amber-400">{stat.value}</strong>
-                <span className="text-[11px] text-stone-300">{stat.label}</span>
+                <strong className="font-editorial block text-3xl font-bold text-brand-gold-soft">
+                  {stat.value}
+                </strong>
+                <span className="text-xs text-stone-300">{stat.label}</span>
               </div>
             ))}
           </div>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <button
-              onClick={() => navigate('/catalogo')}
-              className="rounded-full bg-orange-600 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-orange-700 cursor-pointer"
-            >
-              Ver catálogo de campaña
-            </button>
-            <button
-              onClick={() => navigate('/unete')}
-              className="rounded-full border border-white/30 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/10 cursor-pointer"
-            >
-              Quiero unirme al equipo
-            </button>
-          </div>
-        </section>
 
-      </div>
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
+            <p className="max-w-lg text-xs text-stone-300 sm:text-sm">
+              Explora nuestras líneas vigentes o postúlate para construir ingresos con acompañamiento real.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/catalogo')}
+                className="cursor-pointer rounded-full bg-brand-gold-soft px-6 py-2.5 text-xs font-bold text-stone-950 shadow-xl transition-colors hover:bg-amber-200"
+              >
+                Ver catálogo de campaña
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/unete')}
+                className="cursor-pointer rounded-full border border-brand-gold/35 bg-white/10 px-6 py-2.5 text-xs font-semibold text-[#FAF8F5] transition-colors hover:bg-white/20"
+              >
+                Quiero unirme al equipo
+              </button>
+            </div>
+          </div>
+        </div>
+      </AtmosphericChapterSection>
     </div>
   );
 };

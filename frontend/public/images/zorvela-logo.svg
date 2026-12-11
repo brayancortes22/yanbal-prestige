@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 96" fill="none">
+  <defs>
+    <linearGradient id="zv-gold-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C9A227"/>
+      <stop offset="100%" stop-color="#E85D36"/>
+    </linearGradient>
+  </defs>
+  <!-- Mitad superior izquierda: barra superior con serifa curva y diagonal fina paralela -->
+  <path d="M58 10 H112 L52 58 H47 L102 14 H67 C62 14 59 17 58 24 V10 Z" fill="#1E1113"/>
+  <path d="M104 14 L112 10 L52 58 H47 Z" fill="url(#zv-gold-accent)"/>
+  <!-- Mitad inferior derecha: tallo diagonal principal y barra inferior con serifa ascendente -->
+  <path d="M117 10 H126 L67 54 H116 C121 54 123 50 124 43 H126 V58 H57 L117 10 Z" fill="#1E1113"/>
+  <!-- Tipografía geométrica espaciada Z O R V E L A (A sin barra central) -->
+  <g stroke="#1E1113" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- Z -->
+    <path d="M16 74 H28 L16 88 H28"/>
+    <!-- O -->
+    <ellipse cx="44" cy="81" rx="6.2" ry="7"/>
+    <!-- R -->
+    <path d="M62 88 V74 H68.5 C71.5 74 73 75.8 73 78 C73 80.2 71.5 81.8 68.5 81.8 H62 M68.5 81.8 L73.5 88"/>
+    <!-- V -->
+    <path d="M84.5 74 L90.5 88 L96.5 74"/>
+    <!-- E -->
+    <path d="M118 74 H108.5 V88 H118 M108.5 81 H116.5"/>
+    <!-- L -->
+    <path d="M130.5 74 V88 H139.5"/>
+    <!-- A (ápice limpio) -->
+    <path d="M150 88 L156.2 74 L162.4 88"/>
+  </g>
+</svg>

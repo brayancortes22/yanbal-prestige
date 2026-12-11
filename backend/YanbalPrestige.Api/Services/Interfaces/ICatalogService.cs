@@ -9,6 +9,7 @@ public interface ICatalogService
     Task<Product?> GetProductByIdAsync(string id, bool includeStaffPricing = false);
     Task<Product?> GetProductByCodeAsync(string code);
     Task<Product> SaveProductAsync(ProductCreateUpdateDto dto);
+    Task<List<Product>> SaveProductBatchAsync(IReadOnlyList<ProductCreateUpdateDto> products, CancellationToken ct = default);
     Task<bool> ToggleProductStatusAsync(string id);
     Task<bool> DeleteProductAsync(string id);
 }

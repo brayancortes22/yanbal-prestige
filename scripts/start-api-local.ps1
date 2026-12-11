@@ -40,6 +40,22 @@ New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 $env:TMP = $tempRoot
 $env:TEMP = $tempRoot
 
+# Prioriza .NET 10 instalado en espacio de usuario (~/.dotnet) si existe antes que el host global.
+$userDotnetDir = Join-Path $HOME '.dotnet'
+$userDotnetExe = Join-Path $userDotnetDir 'dotnet.exe'
+$dotnetCmd = if (Test-Path $userDotnetExe) {
+  $env:DOTNET_ROOT = $userDotnetDir
+  $env:PATH = "$userDotnetDir;$env:PATH"
+  $userDotnetExe
+} else {
+  'dotnet'
+}
+
 $project = Join-Path $PSScriptRoot '..\backend\YanbalPrestige.Api'
 Set-Location $project
-dotnet run
+# Compila y ejecuta via `dotnet exec` para evitar fallos del apphost nativo cuando .NET 10 vive en %USERPROFILE%\.dotnet
+& $dotnetCmd build --no-self-contained -v minimal
+if ($LASTEXITCODE -ne 0) {
+  throw "Error compilando YanbalPrestige.Api (exit code $LASTEXITCODE)."
+}
+& $dotnetCmd exec (Join-Path $project 'bin\Debug\net10.0\YanbalPrestige.Api.dll') --urls 'http://localhost:5075'

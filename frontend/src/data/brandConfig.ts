@@ -9,9 +9,10 @@ export const BRAND_CONFIG = {
   tagline: 'Tienda Independiente · Productos Yanbal',
   description:
     'Tienda independiente distribuidora de cosmética botánica, alta perfumería, joyería y cuidado personal Yanbal. Asesoría personalizada y pedidos en línea.',
-  logoUrl: '/images/zorvela-logo.jpg',
+  logoUrl: '/images/zorvela-logo.svg',
   contactEmail: 'contacto@zorvela.com',
   whatsappFallback: '573000000000',
+  freeShippingThreshold: 150000,
   defaultCampaign: {
     code: 'C12',
     year: 2026,

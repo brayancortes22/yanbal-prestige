@@ -59,9 +59,13 @@ export const MediaGallery: React.FC<Props> = ({
             {items.length}
           </span>
 
-          {hasGallery && (
+          {hasGallery ? (
             <span className="absolute inset-x-2 bottom-2 hidden sm:flex items-center justify-center gap-1 py-1.5 rounded-lg bg-white/90 text-stone-800 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
               <Expand className="w-3 h-3" /> Ver galería
+            </span>
+          ) : (
+            <span className="absolute inset-x-2 bottom-2 hidden sm:flex items-center justify-center gap-1 py-1.5 rounded-lg bg-white/90 text-stone-800 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+              <Expand className="w-3 h-3" /> Ver imagen completa
             </span>
           )}
         </button>

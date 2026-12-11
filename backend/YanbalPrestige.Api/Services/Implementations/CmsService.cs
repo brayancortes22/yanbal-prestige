@@ -155,4 +155,35 @@ public class CmsService : ICmsService
         await _context.SaveChangesAsync();
         return true;
     }
+
+    public async Task<SiteSectionConfig?> GetSiteSectionAsync(string key)
+    {
+        return await _context.SiteSectionConfigs.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Key == key);
+    }
+
+    public async Task<SiteSectionConfig> SaveSiteSectionAsync(string key, string jsonPayload, string? updatedBy)
+    {
+        var existing = await _context.SiteSectionConfigs.FindAsync(key);
+        if (existing == null)
+        {
+            existing = new SiteSectionConfig
+            {
+                Key = key,
+                JsonPayload = jsonPayload,
+                UpdatedAt = DateTime.UtcNow,
+                UpdatedBy = updatedBy,
+            };
+            await _context.SiteSectionConfigs.AddAsync(existing);
+        }
+        else
+        {
+            existing.JsonPayload = jsonPayload;
+            existing.UpdatedAt = DateTime.UtcNow;
+            existing.UpdatedBy = updatedBy;
+        }
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
 }

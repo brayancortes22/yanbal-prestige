@@ -5,6 +5,7 @@ import type { CampaignItem } from '../../../types';
 
 interface CampaignFormModalProps {
   initialCampaign: Partial<CampaignItem> | null;
+  pausedSeasonalCount?: number;
   onClose: () => void;
   onSave: (campaign: Partial<CampaignItem>) => Promise<CampaignItem | null>;
 }
@@ -14,6 +15,7 @@ const inputClass =
 
 export const CampaignFormModal: React.FC<CampaignFormModalProps> = ({
   initialCampaign,
+  pausedSeasonalCount = 0,
   onClose,
   onSave,
 }) => {
@@ -24,6 +26,7 @@ export const CampaignFormModal: React.FC<CampaignFormModalProps> = ({
           ...initialCampaign,
           startDate: initialCampaign.startDate ? initialCampaign.startDate.slice(0, 16) : minDateTime,
           endDate: initialCampaign.endDate ? initialCampaign.endDate.slice(0, 16) : '',
+          reactivatePausedProducts: pausedSeasonalCount > 0,
         }
       : {
           code: '',
@@ -33,6 +36,7 @@ export const CampaignFormModal: React.FC<CampaignFormModalProps> = ({
           endDate: '',
           isActive: true,
           autoDeactivateOnEnd: true,
+          reactivatePausedProducts: true,
         }
   );
   const [error, setError] = useState('');
@@ -158,13 +162,41 @@ export const CampaignFormModal: React.FC<CampaignFormModalProps> = ({
                 min={minDateTime}
                 value={(form.endDate || '').slice(0, 16)}
                 onChange={(e) => {
+                  const nextEnd = e.target.value;
                   setError('');
-                  setForm({ ...form, endDate: e.target.value });
+                  setForm((prev) => ({
+                    ...prev,
+                    endDate: nextEnd,
+                    isActive:
+                      initialCampaign &&
+                      (!initialCampaign.isActive ||
+                        (initialCampaign.endDate && isPastDateTime(initialCampaign.endDate))) &&
+                      nextEnd &&
+                      !isPastDateTime(nextEnd)
+                        ? true
+                        : prev.isActive,
+                  }));
                 }}
                 className={inputClass}
               />
             </div>
           </div>
+
+          {form.id && pausedSeasonalCount > 0 && form.isActive && form.endDate && !isPastDateTime(form.endDate) && (
+            <label className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[11px] text-emerald-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.reactivatePausedProducts ?? true}
+                onChange={(e) =>
+                  setForm({ ...form, reactivatePausedProducts: e.target.checked })
+                }
+                className="mt-0.5 rounded text-emerald-600"
+              />
+              <span>
+                Reactivar los <strong>{pausedSeasonalCount} producto(s)</strong> de temporada pausados de esta campaña (con stock disponible) al guardar esta fecha de vigencia.
+              </span>
+            </label>
+          )}
 
           <div>
             <label className="block text-[11px] font-semibold text-stone-600 mb-1">

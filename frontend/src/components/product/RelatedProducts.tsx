@@ -24,13 +24,13 @@ export const RelatedProducts: React.FC<Props> = ({ currentProduct }) => {
   if (related.length === 0) return null;
 
   return (
-    <div className="space-y-6 pt-12">
+    <div className="space-y-6 pt-12 border-t border-[#E6DACD] dark:border-white/10">
       <div className="flex items-center justify-between">
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-orange-600 block">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-brand-apricot-dark dark:text-brand-gold-soft block">
             {explicitProducts.length > 0 ? 'Combo & Sinergia Recomendada' : 'Rutina Complementaria'}
           </span>
-          <h3 className="font-editorial text-2xl font-bold text-stone-900">
+          <h3 className="font-editorial text-2xl font-bold text-stone-900 dark:text-[#FAF8F5]">
             {explicitProducts.length > 0 ? 'Combínalo para Mejores Resultados' : 'Completa tu Tratamiento'}
           </h3>
         </div>
@@ -44,9 +44,9 @@ export const RelatedProducts: React.FC<Props> = ({ currentProduct }) => {
               navigate(`/producto/${prod.id}`);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="group card-luxury p-3 rounded-2xl bg-white border border-stone-200/80 cursor-pointer flex flex-col justify-between space-y-3"
+            className="group card-luxury p-3 rounded-2xl border border-[#EADFD3] dark:border-white/15 cursor-pointer flex flex-col justify-between space-y-3"
           >
-            <div className="aspect-square rounded-xl overflow-hidden bg-stone-50">
+            <div className="aspect-square rounded-xl overflow-hidden bg-[#F5EFE8] dark:bg-[#261618]">
               <img
                 src={prod.image}
                 alt={prod.name}
@@ -55,18 +55,18 @@ export const RelatedProducts: React.FC<Props> = ({ currentProduct }) => {
             </div>
 
             <div>
-              <span className="text-[10px] text-orange-600 font-semibold uppercase block truncate">
+              <span className="text-[10px] text-brand-apricot-dark dark:text-brand-gold-soft font-semibold uppercase block truncate">
                 {prod.categoryLabel}
               </span>
-              <h4 className="font-editorial text-xs font-bold text-stone-900 line-clamp-1 group-hover:text-orange-600 transition-colors">
+              <h4 className="font-editorial text-xs font-bold text-stone-900 dark:text-[#FAF8F5] line-clamp-1 group-hover:text-brand-apricot dark:group-hover:text-brand-gold-soft transition-colors">
                 {prod.name}
               </h4>
               {explicitReasonMap.get(prod.id) && (
-                <p className="text-[10px] text-stone-500 line-clamp-2 mt-0.5 leading-snug">
+                <p className="text-[10px] text-stone-500 dark:text-stone-300 line-clamp-2 mt-0.5 leading-snug">
                   {explicitReasonMap.get(prod.id)}
                 </p>
               )}
-              <span className="text-xs font-bold text-stone-900 mt-1 block">
+              <span className="text-xs font-bold text-stone-900 dark:text-[#FAF8F5] mt-1 block">
                 ${prod.price.toLocaleString('es-CO')}
               </span>
             </div>

@@ -48,3 +48,9 @@ public class VideoTipDto
     public int Order { get; set; }
     public bool IsActive { get; set; } = true;
 }
+
+public class SiteSectionPayloadDto
+{
+    [Required]
+    public string JsonPayload { get; set; } = "{}";
+}

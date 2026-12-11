@@ -141,16 +141,15 @@ public static class ZoneOrderAssignmentHelper
         string effectiveZone,
         bool escalatedToCoordination)
     {
-        var notifIdSuffix = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (escalatedToCoordination)
         {
             await db.Notifications.AddAsync(new SystemNotification
             {
-                Id = $"notif-ord-{order.Id}-coord",
+                Id = SystemNotification.CreateId("notif-coord"),
                 TargetRole = AuthRoles.Director,
                 Type = "pedido_sin_cobertura_local",
-                Title = $"Coordinación directa requerida ({effectiveZone})",
-                Message = $"El pedido {order.InvoiceNumber} de {order.ClientName} (${order.TotalAmount:N0} COP) llegó a coordinación porque \"{effectiveZone}\" no tiene consultoras activas asignadas.",
+                Title = SystemNotification.Truncate($"Coordinación directa requerida ({effectiveZone})", 150),
+                Message = SystemNotification.Truncate($"El pedido {order.InvoiceNumber} de {order.ClientName} (${order.TotalAmount:N0} COP) llegó a coordinación porque \"{effectiveZone}\" no tiene consultoras activas asignadas.", 500),
                 ReferenceId = order.Id,
                 TargetRoute = "/admin/ventas",
                 CreatedAt = DateTime.UtcNow
@@ -160,11 +159,11 @@ public static class ZoneOrderAssignmentHelper
 
         await db.Notifications.AddAsync(new SystemNotification
         {
-            Id = $"notif-ord-{order.Id}-c-{notifIdSuffix}",
+            Id = SystemNotification.CreateId("notif-ord-c"),
             UserId = assignedConsultant.Id,
             Type = "pedido_asignado",
             Title = "Nuevo pedido web asignado en tu sector",
-            Message = $"{order.ClientName} ({effectiveZone}) realizó el pedido {order.InvoiceNumber} por ${order.TotalAmount:N0} COP.",
+            Message = SystemNotification.Truncate($"{order.ClientName} ({effectiveZone}) realizó el pedido {order.InvoiceNumber} por ${order.TotalAmount:N0} COP.", 500),
             ReferenceId = order.Id,
             TargetRoute = "/consultora/ventas",
             CreatedAt = DateTime.UtcNow
@@ -174,11 +173,11 @@ public static class ZoneOrderAssignmentHelper
         {
             await db.Notifications.AddAsync(new SystemNotification
             {
-                Id = $"notif-ord-{order.Id}-l-{notifIdSuffix}",
+                Id = SystemNotification.CreateId("notif-ord-l"),
                 UserId = assignedConsultant.LeaderId,
                 Type = "pedido_equipo",
                 Title = "Nuevo pedido asignado a tu equipo de zona",
-                Message = $"Rotación estricta en {effectiveZone}: {assignedConsultant.FullName} atenderá el pedido {order.InvoiceNumber} (${order.TotalAmount:N0} COP).",
+                Message = SystemNotification.Truncate($"Rotación estricta en {effectiveZone}: {assignedConsultant.FullName} atenderá el pedido {order.InvoiceNumber} (${order.TotalAmount:N0} COP).", 500),
                 ReferenceId = order.Id,
                 TargetRoute = "/consultora",
                 CreatedAt = DateTime.UtcNow
