@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { resolveStageSubjectKey, type StageSubjectKey } from '../data/homeStageSubjects';
 
 export interface ScrollStageSnapshot {
   progress: number;
   darkFactor: number;
+  sectionKeys: Array<StageSubjectKey | 'none'>;
 }
 
 export function usePrefersReducedMotion(): boolean {
@@ -28,13 +30,27 @@ export function usePrefersReducedMotion(): boolean {
  * `.is-revealed` en bloques `.stage-reveal`.
  */
 export function useScrollChoreography(reducedMotion: boolean, refreshKey?: unknown) {
-  const stageRef = useRef<ScrollStageSnapshot>({ progress: 0, darkFactor: 0 });
+  const stageRef = useRef<ScrollStageSnapshot>({
+    progress: 0,
+    darkFactor: 0,
+    sectionKeys: ['hero'],
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const getSections = () =>
       Array.from(document.querySelectorAll<HTMLElement>('[data-stage-section]'));
+
+    const syncSectionKeys = () => {
+      const sections = getSections();
+      if (sections.length === 0) return;
+      stageRef.current.sectionKeys = sections.map((sec) => {
+        const attr = sec.dataset.stageCategory || sec.dataset.stageSection;
+        if (attr === 'videos' || attr === 'catalog' || attr === 'none') return 'none';
+        return resolveStageSubjectKey(attr);
+      });
+    };
 
     const updateScroll = () => {
       const sections = getSections();
@@ -121,6 +137,7 @@ export function useScrollChoreography(reducedMotion: boolean, refreshKey?: unkno
       revealEls.forEach((el) => observer?.observe(el));
     }
 
+    syncSectionKeys();
     updateScroll();
     window.addEventListener('scroll', updateScroll, { passive: true });
     window.addEventListener('resize', updateScroll, { passive: true });
