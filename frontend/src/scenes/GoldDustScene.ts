@@ -19,6 +19,10 @@ export class GoldDustScene {
 
   private rafId: number | null = null;
   private startTime = performance.now();
+  private lastFrameTime = 0;
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private isCompactMobile = false;
   private disposed = false;
   private isOffscreen = false;
   private isHidden = typeof document !== 'undefined' ? document.hidden : false;
@@ -36,12 +40,17 @@ export class GoldDustScene {
     this.container = container;
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    this.lastWidth = width;
+    this.lastHeight = height;
+    this.isCompactMobile =
+      width < 768 ||
+      (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+    const dpr = this.isCompactMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
 
     this.renderer = new THREE.WebGLRenderer({
       alpha: true,
       antialias: false,
-      powerPreference: 'high-performance',
+      powerPreference: this.isCompactMobile ? 'default' : 'high-performance',
     });
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
@@ -53,7 +62,7 @@ export class GoldDustScene {
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 30);
     this.camera.position.set(0, 0, 7.2);
 
-    const count = width < 768 ? 720 : 1800;
+    const count = this.isCompactMobile ? 200 : 1500;
     const positions = new Float32Array(count * 3);
     const scales = new Float32Array(count);
     const seeds = new Float32Array(count);
@@ -83,6 +92,7 @@ export class GoldDustScene {
         uMouse: { value: new THREE.Vector2(0, 0) },
         uReducedMotion: { value: options.reducedMotion ? 1 : 0 },
         uPixelRatio: { value: dpr },
+        uPointCap: { value: this.isCompactMobile ? 14.0 : 26.0 },
         uDarkFactor: { value: 0 },
       },
     });
@@ -132,10 +142,21 @@ export class GoldDustScene {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const widthSame = Math.abs(width - this.lastWidth) <= 2;
+    // Ignorar redimensionados menores de altura por barra URL en móviles para evitar tirones WebGL
+    if (this.isCompactMobile && widthSame && Math.abs(height - this.lastHeight) < 120) {
+      return;
+    }
+    this.lastWidth = width;
+    this.lastHeight = height;
+    this.isCompactMobile =
+      width < 768 ||
+      (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+    const dpr = this.isCompactMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.material.uniforms.uPixelRatio.value = dpr;
+    this.material.uniforms.uPointCap.value = this.isCompactMobile ? 14.0 : 26.0;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -161,6 +182,13 @@ export class GoldDustScene {
       this.rafId = null;
       return;
     }
+
+    // Limitar WebGL a ~30 FPS en móvil táctil para priorizar fluidez nativa de scroll
+    if (this.isCompactMobile && now - this.lastFrameTime < 32) {
+      this.rafId = window.requestAnimationFrame(this.animate);
+      return;
+    }
+    this.lastFrameTime = now;
 
     this.smoothMouseX += (this.targetMouseX - this.smoothMouseX) * 0.06;
     this.smoothMouseY += (this.targetMouseY - this.smoothMouseY) * 0.06;

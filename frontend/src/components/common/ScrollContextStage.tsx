@@ -101,7 +101,7 @@ export const ScrollContextStage: React.FC<ScrollContextStageProps> = ({ chapters
           <span className="relative flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-brand-apricot-soft/80 dark:bg-white/10">
             <img
               ref={emblemRef}
-              src="/images/home/floral-camellia-cutout.png"
+              src="/images/home/floral-camellia-cutout.webp"
               alt=""
               aria-hidden="true"
               className="h-5 w-5 sm:h-6 sm:w-6 object-contain will-change-transform"
