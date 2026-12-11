@@ -45,4 +45,7 @@ public class Campaign
 
     [Column("actualizado_en")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    [NotMapped]
+    public int? ReactivatedProductsCount { get; set; }
 }

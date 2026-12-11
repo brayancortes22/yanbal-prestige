@@ -26,8 +26,8 @@ export const TipContent: React.FC<Props> = ({ content }) => {
           return (
             <ul key={blockIndex} className="space-y-2 pl-1">
               {lines.map((line, lineIndex) => (
-                <li key={lineIndex} className="flex items-start gap-2.5 text-sm text-stone-600 leading-relaxed">
-                  <span className="mt-2 w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
+                <li key={lineIndex} className="flex items-start gap-2.5 text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                  <span className="mt-2 w-1.5 h-1.5 rounded-full bg-orange-500 dark:bg-brand-gold-soft shrink-0" />
                   <span>{line.slice(2)}</span>
                 </li>
               ))}
@@ -36,7 +36,7 @@ export const TipContent: React.FC<Props> = ({ content }) => {
         }
 
         return (
-          <p key={blockIndex} className="text-sm sm:text-[15px] text-stone-600 leading-relaxed">
+          <p key={blockIndex} className="text-sm sm:text-[15px] text-stone-600 dark:text-stone-300 leading-relaxed">
             {lines.join(' ')}
           </p>
         );

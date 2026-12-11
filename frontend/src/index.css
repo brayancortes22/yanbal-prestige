@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 @source "../index.html";
 @source "../src/**/*.{js,ts,jsx,tsx}";
 @source "./**/*.{js,ts,jsx,tsx}";
@@ -20,19 +21,46 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --brand-apricot: #E85D36;
     --brand-apricot-hover: #CF4C26;
     --brand-soft: #FDF1ED;
     --brand-cream: #FAF8F5;
     --brand-dark: #1C1917;
     --brand-muted: #78716C;
+    --stage-dark: #1E1113;
+    --stage-dark-ink: #FAF8F5;
+    --stage-num-light: rgba(232, 93, 54, 0.14);
+    --stage-num-dark: rgba(232, 212, 139, 0.22);
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
+  html,
   body {
     background-color: #FAF8F5;
     color: #1C1917;
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
+    transition: background-color 0.35s ease, color 0.35s ease;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #140C0E;
+    color: #FAF8F5;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--brand-apricot);
+    outline-offset: 2px;
   }
 }
 
@@ -47,10 +75,28 @@
   border: 1px solid rgba(28, 25, 23, 0.06);
 }
 
+html.dark .glass-surface {
+  background: rgba(22, 12, 14, 0.86);
+  border-color: rgba(232, 212, 139, 0.16);
+}
+
+html.dark .bg-brand-cream {
+  background-color: #140C0E;
+  color: #FAF8F5;
+}
+
 .card-luxury {
   background: #FFFFFF;
   border: 1px solid rgba(28, 25, 23, 0.06);
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark .card-luxury {
+  background: #1E1113;
+  border-color: rgba(232, 212, 139, 0.16);
 }
 
 .card-luxury:hover {
@@ -114,4 +160,102 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Superficies especulares y coreografía editorial Home 3D/2.5D */
+.specular-glass-warm {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 20px 50px -18px rgba(59, 36, 29, 0.18);
+}
+
+html.dark .specular-glass-warm {
+  background: rgba(34, 19, 21, 0.82);
+  border-color: rgba(232, 212, 139, 0.22);
+  color: #FAF8F5;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.08),
+    0 22px 54px -16px rgba(0, 0, 0, 0.6);
+}
+
+.specular-glass-dark {
+  background: rgba(34, 19, 21, 0.72);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  border: 1px solid rgba(232, 212, 139, 0.22);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.14),
+    0 22px 54px -16px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes heroLineRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 48px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hero-line-mask {
+  overflow: hidden;
+}
+
+.hero-line-span {
+  display: inline-block;
+  animation: heroLineRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.stage-reveal {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition:
+    opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.stage-reveal.is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+.stage-numeral {
+  font-weight: 700;
+  line-height: 0.88;
+  letter-spacing: -0.04em;
+  font-size: clamp(4.75rem, 13vw, 10.5rem);
+  user-select: none;
+}
+
+@keyframes loaderSlide {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(240%, 0, 0);
+  }
+}
+
+.animate-loader-slide {
+  animation: loaderSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-line-span,
+  .animate-fadeIn,
+  .animate-loader-slide {
+    animation: none !important;
+  }
+  .card-luxury,
+  .stage-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
 }

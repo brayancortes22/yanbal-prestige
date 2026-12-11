@@ -109,6 +109,16 @@ export const AdminMaintenanceView: React.FC = () => {
     }
   };
 
+  const handlePurgeErrors = async () => {
+    try {
+      const res = await api.purgeTelemetryErrors();
+      notify(`Errores técnicos depurados: ${res.deleted} registros eliminados de la bitácora operativa.`, 'success');
+      void loadAll();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'No se pudieron limpiar los errores técnicos.', 'error');
+    }
+  };
+
   return (
     <div className="bg-brand-cream min-h-[85vh] animate-fadeIn">
       <AdminNav />
@@ -252,6 +262,7 @@ export const AdminMaintenanceView: React.FC = () => {
             setSearchQuery={setActSearch}
             isDeveloper={isDeveloper}
             onPurgeOld={() => void handlePurgeOldTelemetry()}
+            onPurgeErrors={() => void handlePurgeErrors()}
           />
         )}
       </div>

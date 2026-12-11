@@ -1,4 +1,5 @@
 import type { MediaItem, MediaType } from '../../types';
+import { resolveMediaUrl } from '../../utils/apiBase';
 
 export const MAX_IMAGE_MB = 8;
 export const MAX_VIDEO_MB = 150;
@@ -69,15 +70,18 @@ export function getVideoEmbedUrl(url: string): string | null {
 
 /** Normaliza la galería: si no hay media, usa la imagen de portada heredada. */
 export function resolveMediaList(media: MediaItem[] | undefined, fallback: string): MediaItem[] {
-  if (media && media.length > 0) return media;
-  if (!fallback) return [];
-  return [{ id: 'legacy-cover', url: fallback, type: 'image' }];
+  if (media && media.length > 0) {
+    return media.map((item) => ({ ...item, url: resolveMediaUrl(item.url) }));
+  }
+  const resolvedFallback = resolveMediaUrl(fallback);
+  if (!resolvedFallback) return [];
+  return [{ id: 'legacy-cover', url: resolvedFallback, type: 'image' }];
 }
 
 /** Portada: primera imagen de la galería o, si solo hay video, la imagen heredada. */
 export function resolveCover(media: MediaItem[] | undefined, fallback: string): string {
   const items = resolveMediaList(media, fallback);
-  return items.find((item) => item.type === 'image')?.url ?? fallback;
+  return items.find((item) => item.type === 'image')?.url ?? resolveMediaUrl(fallback);
 }
 
 export function countMedia(media: MediaItem[]): { images: number; videos: number } {

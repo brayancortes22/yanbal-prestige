@@ -57,14 +57,14 @@ export const CampaignCountdown: React.FC<CampaignCountdownProps> = ({
 
   if (variant === 'card') {
     return (
-      <div className="inline-flex flex-col gap-2 rounded-2xl border border-stone-900/10 bg-white/85 px-4 py-3 shadow-xs backdrop-blur-sm">
-        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-orange-700">
+      <div className="inline-flex flex-col gap-2 rounded-2xl border border-stone-900/10 bg-white/85 px-4 py-3 shadow-xs backdrop-blur-sm dark:border-brand-gold/25 dark:bg-[#231417]/90">
+        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-orange-700 dark:text-brand-gold-soft">
           <Clock className="h-3.5 w-3.5 animate-pulse" />
           <span>{time.expired ? 'Campaña finalizada' : `Cierre de ${campaignName}`}</span>
         </div>
 
         {time.expired ? (
-          <p className="text-xs font-semibold text-stone-700">
+          <p className="text-xs font-semibold text-stone-700 dark:text-stone-200">
             Nueva campaña en actualización — consulta por WhatsApp.
           </p>
         ) : (

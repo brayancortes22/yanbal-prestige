@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { BackgroundTasksProvider } from './context/BackgroundTasksContext';
 import { ConfigProvider } from './context/ConfigContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { useTheme } from './hooks/useTheme';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { CartDrawer } from './components/cart/CartDrawer';
@@ -11,7 +13,13 @@ import { BackgroundTasksDock } from './components/common/BackgroundTasksDock';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { ConfirmProvider } from './components/ui/ConfirmProvider';
-import { MaintenanceOverlay } from './components/common/MaintenanceOverlay';
+import { BackendStatusBanner } from './components/common/BackendStatusBanner';
+import { BrandLoaderOverlay } from './components/common/BrandLoaderOverlay';
+import {
+  DeveloperMaintenanceBanner,
+  MaintenanceScreen,
+} from './components/common/MaintenanceOverlay';
+import { useMaintenanceGate } from './hooks/useMaintenanceGate';
 import { useScrollRestoration } from './hooks/useScrollRestoration';
 import { installGlobalErrorListeners, trackRouteView } from './utils/telemetryTracker';
 import { captureReferredConsultantFromUrl } from './utils/referralTracker';
@@ -64,9 +72,19 @@ const SALES_ROLES = ['CONSULTORA', 'LIDER_ZONA', 'DIRECTORA', 'ASISTENTE', 'SUPE
 
 export const AppLayout: React.FC = () => {
   const location = useLocation();
+  const { setRouteDarkAllowed } = useTheme();
   const [searchQuery, setSearchQueryState] = useState<string>(
     () => sessionStorage.getItem('yp_catalog_search') || ''
   );
+
+  useEffect(() => {
+    const path = location.pathname;
+    const isErpWorkspace =
+      path.startsWith('/consultora') ||
+      path.startsWith('/recuperar-clave') ||
+      (path.startsWith('/admin') && path !== '/admin/login');
+    setRouteDarkAllowed(!isErpWorkspace);
+  }, [location.pathname, setRouteDarkAllowed]);
 
   useEffect(() => {
     installGlobalErrorListeners();
@@ -88,10 +106,54 @@ export const AppLayout: React.FC = () => {
   };
 
   useScrollRestoration();
+  const gate = useMaintenanceGate(location.pathname);
+
+  if (gate.isPendingGate) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-brand-cream">
+        <div
+          role="status"
+          aria-label="Verificando disponibilidad"
+          className="h-8 w-8 animate-spin rounded-full border-2 border-brand-apricot border-t-transparent"
+        />
+      </div>
+    );
+  }
+
+  if (gate.isBlocked && gate.status) {
+    return (
+      <div className="min-h-screen flex flex-col bg-brand-cream selection:bg-orange-100 selection:text-orange-900">
+        <BrandLoaderOverlay />
+        <MaintenanceScreen
+          status={gate.status}
+          retrying={gate.retrying}
+          onRetry={gate.recheck}
+        />
+      </div>
+    );
+  }
+
+  if (gate.isRecoveryOnlyMode) {
+    return (
+      <div className="min-h-screen flex flex-col bg-brand-cream selection:bg-orange-100 selection:text-orange-900">
+        <BrandLoaderOverlay />
+        <BackendStatusBanner />
+        <main className="flex-1">
+          <Routes>
+            <Route path="/admin/login" element={<AdminLoginView />} />
+            <Route path="/recuperar-clave" element={<ResetPasswordView />} />
+            <Route path="*" element={<Navigate to="/admin/login" replace />} />
+          </Routes>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-brand-cream selection:bg-orange-100 selection:text-orange-900">
-      <MaintenanceOverlay />
+      <BrandLoaderOverlay />
+      <DeveloperMaintenanceBanner active={gate.isMaintenanceActive && gate.isDeveloper} />
+      <BackendStatusBanner />
       <Header searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       <main className="flex-1">
@@ -149,19 +211,21 @@ export default function App() {
     // Flags de migración v7: eliminan los avisos de consola y dejan el
     // enrutamiento listo para la siguiente versión de React Router.
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <ToastProvider>
-        <ConfirmProvider>
-          <AuthProvider>
-            <BackgroundTasksProvider>
-              <ConfigProvider>
-                <CartProvider>
-                  <AppLayout />
-                </CartProvider>
-              </ConfigProvider>
-            </BackgroundTasksProvider>
-          </AuthProvider>
-        </ConfirmProvider>
-      </ToastProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <ConfirmProvider>
+            <AuthProvider>
+              <BackgroundTasksProvider>
+                <ConfigProvider>
+                  <CartProvider>
+                    <AppLayout />
+                  </CartProvider>
+                </ConfigProvider>
+              </BackgroundTasksProvider>
+            </AuthProvider>
+          </ConfirmProvider>
+        </ToastProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 }

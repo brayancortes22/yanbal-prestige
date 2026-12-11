@@ -287,11 +287,11 @@ public class CatalogService : ICatalogService
         {
             await _context.Notifications.AddAsync(new SystemNotification
             {
-                Id = $"notif-stk-{product.Id}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
+                Id = SystemNotification.CreateId("notif-stk"),
                 TargetRole = AuthRoles.Director,
                 Type = product.Stock.Value <= 0 ? "producto_agotado" : "stock_bajo",
-                Title = product.Stock.Value <= 0 ? $"Producto agotado: {product.Code}" : $"Stock bajo: {product.Code}",
-                Message = $"{product.Name} tiene {product.Stock.Value} unidad(es) disponible(s) (mínimo alerta: {product.MinStockAlert}).",
+                Title = SystemNotification.Truncate(product.Stock.Value <= 0 ? $"Producto agotado: {product.Code}" : $"Stock bajo: {product.Code}", 150),
+                Message = SystemNotification.Truncate($"{product.Name} tiene {product.Stock.Value} unidad(es) disponible(s) (mínimo alerta: {product.MinStockAlert}).", 500),
                 ReferenceId = product.Id,
                 TargetRoute = "/admin/catalogo",
                 CreatedAt = DateTime.UtcNow
@@ -309,6 +309,23 @@ public class CatalogService : ICatalogService
         }
         await HydrateRelatedAsync(new[] { product });
         return product;
+    }
+
+    public async Task<List<Product>> SaveProductBatchAsync(IReadOnlyList<ProductCreateUpdateDto> products, CancellationToken ct = default)
+    {
+        var savedList = new List<Product>(products.Count);
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync(ct);
+            savedList.Clear();
+            foreach (var p in products)
+            {
+                savedList.Add(await SaveProductAsync(p));
+            }
+            await tx.CommitAsync(ct);
+        });
+        return savedList;
     }
 
     public async Task<bool> ToggleProductStatusAsync(string id)

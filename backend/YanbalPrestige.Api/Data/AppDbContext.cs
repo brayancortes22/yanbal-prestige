@@ -32,6 +32,7 @@ public class AppDbContext : DbContext
     public DbSet<SiteMaintenanceState> MaintenanceStates => Set<SiteMaintenanceState>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<PdfAiExtractionCache> PdfAiExtractionCaches => Set<PdfAiExtractionCache>();
+    public DbSet<SiteSectionConfig> SiteSectionConfigs => Set<SiteSectionConfig>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

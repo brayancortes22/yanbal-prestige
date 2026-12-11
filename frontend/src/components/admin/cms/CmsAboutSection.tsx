@@ -2,20 +2,22 @@ import React, { useState } from 'react';
 import { Save, CheckCircle, BookOpen } from 'lucide-react';
 import { useConfig } from '../../../context/ConfigContext';
 import { CmsAboutTimelineEditor } from './CmsAboutTimelineEditor';
-import type { AboutContentConfig, AboutTimelineItem } from '../../../types';
-
-const DEFAULT_TIMELINE: AboutTimelineItem[] = [
-  { year: '1967', title: 'Nace Yanbal', text: 'Fundada con la visión de empoderar a la mujer a través de la venta directa y la alta cosmética en Latinoamérica.' },
-  { year: '1979', title: 'Llegada a Colombia', text: 'Inicia operaciones en Colombia, transformando la vida y economía de miles de familias.' },
-  { year: '2015', title: 'Innovación Botánica & Centros de I+D', text: 'Consolidación de centros de investigación cosmética en Francia y EE.UU., extrayendo el poder de la biodiversidad andina.' },
-  { year: '2024+', title: 'Yanbal Prestige Digital', text: 'Nuestra red da el salto digital con asesoría cutánea personalizada, pedidos en línea y acompañamiento integral.' },
-];
+import { CmsAboutScenesEditor } from './CmsAboutScenesEditor';
+import { DEFAULT_ABOUT_SCENES, DEFAULT_ABOUT_TIMELINE } from '../../../data/aboutScenes';
+import type { AboutContentConfig } from '../../../types';
 
 export const CmsAboutSection: React.FC = () => {
   const { aboutContent, setAboutContent } = useConfig();
   const [form, setForm] = useState<AboutContentConfig>({
     ...aboutContent,
-    timeline: aboutContent.timeline && aboutContent.timeline.length > 0 ? aboutContent.timeline : DEFAULT_TIMELINE,
+    timeline:
+      aboutContent.timeline && aboutContent.timeline.length > 0
+        ? aboutContent.timeline
+        : DEFAULT_ABOUT_TIMELINE,
+    workScenes:
+      aboutContent.workScenes && aboutContent.workScenes.length > 0
+        ? aboutContent.workScenes
+        : DEFAULT_ABOUT_SCENES,
   });
   const [saved, setSaved] = useState(false);
 
@@ -132,6 +134,12 @@ export const CmsAboutSection: React.FC = () => {
             />
           </div>
         </div>
+
+        {/* Editor de Escenas Reales */}
+        <CmsAboutScenesEditor
+          scenes={form.workScenes || DEFAULT_ABOUT_SCENES}
+          onChange={(workScenes) => setForm({ ...form, workScenes })}
+        />
 
         {/* Editor de Línea de Tiempo */}
         <CmsAboutTimelineEditor

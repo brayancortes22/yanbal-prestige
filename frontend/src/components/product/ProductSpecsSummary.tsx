@@ -54,9 +54,9 @@ export const ProductSpecsSummary: React.FC<Props> = ({ product }) => {
   if (pairs.length === 0 && !hasAlerts && tags.length === 0) return null;
 
   return (
-    <div className="space-y-3 rounded-3xl border border-stone-200/80 bg-stone-50/70 p-5">
-      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-800">
-        <BookOpen className="h-4 w-4 text-orange-600" />
+    <div className="space-y-3 rounded-3xl specular-glass-warm p-5">
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-800 dark:text-[#FAF8F5]">
+        <BookOpen className="h-4 w-4 text-brand-apricot dark:text-brand-gold-soft" />
         <span>Especificaciones de Cartilla</span>
       </div>
 
@@ -65,12 +65,12 @@ export const ProductSpecsSummary: React.FC<Props> = ({ product }) => {
           {pairs.map((item) => (
             <div
               key={item.label}
-              className="rounded-2xl border border-stone-200/70 bg-white px-3.5 py-2.5 text-xs"
+              className="rounded-2xl border border-[#EADFD3] bg-white/85 dark:border-white/10 dark:bg-white/5 px-3.5 py-2.5 text-xs"
             >
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-400">
                 {item.label}
               </span>
-              <strong className="text-stone-800 font-semibold">{item.value}</strong>
+              <strong className="text-stone-800 dark:text-[#FAF8F5] font-semibold">{item.value}</strong>
             </div>
           ))}
         </div>
@@ -81,7 +81,7 @@ export const ProductSpecsSummary: React.FC<Props> = ({ product }) => {
           {tags.map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800"
+              className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 dark:border-emerald-700/40 dark:bg-emerald-950/50 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200"
             >
               <Sparkles className="h-3 w-3" />
               {tag}
@@ -91,7 +91,7 @@ export const ProductSpecsSummary: React.FC<Props> = ({ product }) => {
       )}
 
       {hasAlerts && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/80 p-3 text-xs text-rose-900 flex items-start gap-2">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/80 dark:border-rose-700/40 dark:bg-rose-950/40 p-3 text-xs text-rose-900 dark:text-rose-200 flex items-start gap-2">
           <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
             {cond?.ageWarning && <p className="font-semibold">Edad / Apto: {cond.ageWarning}</p>}

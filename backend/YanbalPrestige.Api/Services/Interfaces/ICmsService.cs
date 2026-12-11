@@ -18,4 +18,7 @@ public interface ICmsService
     Task<List<EventItem>> GetEventsAsync();
     Task<EventItem> SaveEventAsync(EventItem eventItem);
     Task<bool> DeleteEventAsync(string id);
+
+    Task<SiteSectionConfig?> GetSiteSectionAsync(string key);
+    Task<SiteSectionConfig> SaveSiteSectionAsync(string key, string jsonPayload, string? updatedBy);
 }

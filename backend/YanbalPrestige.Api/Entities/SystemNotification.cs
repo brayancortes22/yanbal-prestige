@@ -51,4 +51,15 @@ public class SystemNotification
 
     [Column("creado_en")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Genera un ID único acotado a VARCHAR(50) para evitar desbordes SQL.</summary>
+    public static string CreateId(string prefix = "notif")
+    {
+        var clean = string.IsNullOrWhiteSpace(prefix) ? "notif" : prefix.Trim().ToLowerInvariant();
+        if (clean.Length > 16) clean = clean[..16];
+        return $"{clean}-{Guid.NewGuid():N}";
+    }
+
+    public static string Truncate(string? value, int maxLen) =>
+        string.IsNullOrEmpty(value) ? string.Empty : (value.Length > maxLen ? value[..maxLen] : value);
 }

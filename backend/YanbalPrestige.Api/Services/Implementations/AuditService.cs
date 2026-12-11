@@ -10,11 +10,13 @@ namespace YanbalPrestige.Api.Services.Implementations;
 public class AuditService : IAuditService
 {
     private readonly AppDbContext _db;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<AuditService> _logger;
 
-    public AuditService(AppDbContext db, ILogger<AuditService> logger)
+    public AuditService(AppDbContext db, IServiceScopeFactory scopeFactory, ILogger<AuditService> logger)
     {
         _db = db;
+        _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
@@ -22,6 +24,11 @@ public class AuditService : IAuditService
     {
         try
         {
+            // Scope aislado para nunca hacer commit prematuro ni ensuciar el
+            // ChangeTracker de la transacción de negocio en curso.
+            using var scope = _scopeFactory.CreateScope();
+            var auditDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
             var audit = new AuditEvent
             {
                 ActorId = string.IsNullOrWhiteSpace(actorId) ? "sistema" : actorId,
@@ -33,12 +40,12 @@ public class AuditService : IAuditService
                 CreatedAt = DateTime.UtcNow,
             };
 
-            _db.AuditEvents.Add(audit);
-            await _db.SaveChangesAsync();
+            auditDb.AuditEvents.Add(audit);
+            await auditDb.SaveChangesAsync();
         }
         catch (Exception ex)
         {
-            // La auditoría nunca debe romper la transacción principal
+            // La auditoría nunca debe romper la operación principal
             _logger.LogError(ex, "Error al registrar evento de auditoría: {Action} en {Entity}:{EntityId}", action, entity, entityId);
         }
     }

@@ -75,13 +75,13 @@ export const JoinFlipCards: React.FC = () => {
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 rounded-2xl border border-[#EADFD3] bg-white/70 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 rounded-2xl border border-[#EADFD3] bg-white/70 dark:border-white/15 dark:bg-white/5 px-5 py-4">
         {trustSignals.map(({ Icon, label }) => (
           <span
             key={label}
-            className="inline-flex items-center gap-2 text-[11px] font-semibold text-stone-600"
+            className="inline-flex items-center gap-2 text-[11px] font-semibold text-stone-600 dark:text-stone-300"
           >
-            <Icon className="h-4 w-4 text-brand-apricot" />
+            <Icon className="h-4 w-4 text-brand-apricot dark:text-brand-gold-soft" />
             {label}
           </span>
         ))}

@@ -132,13 +132,7 @@ public class CatalogController : ControllerBase
         }
 
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var savedList = new List<Product>();
-
-        foreach (var p in products)
-        {
-            var saved = await _catalogService.SaveProductAsync(p);
-            savedList.Add(saved);
-        }
+        var savedList = await _catalogService.SaveProductBatchAsync(products, HttpContext.RequestAborted);
 
         await EvictCatalogAsync();
 

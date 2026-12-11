@@ -10,11 +10,30 @@ import type {
   ApiEventItem,
 } from './apiMappers';
 import type { CampaignItem, CoverageZoneItem, SystemNotificationItem } from '../types';
-import { dispatchMaintenanceSignal, trackActivity } from '../utils/telemetryTracker';
+import {
+  dispatchBackendStatusSignal,
+  dispatchMaintenanceSignal,
+  trackActivity,
+} from '../utils/telemetryTracker';
+import { beginLoading, endLoading } from '../utils/loadingBus';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+import {
+  buildApiUrl,
+  getApiBaseUrl,
+  isApiConfigured as hasConfiguredApi,
+} from '../utils/apiBase';
 
-export const isApiConfigured = (): boolean => Boolean(API_BASE_URL);
+export const BACKEND_OFFLINE_MESSAGE =
+  'El servidor (backend) está apagado o no responde en este momento. Verifica que el backend esté encendido e intenta de nuevo.';
+
+export class MaintenanceModeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MaintenanceModeError';
+  }
+}
+
+export const isApiConfigured = hasConfiguredApi;
 
 export type { ApiUser } from './apiMappers';
 
@@ -33,10 +52,79 @@ const authHeaders = (): Record<string, string> => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+const inspectResponseAvailability = async (
+  res: Response
+): Promise<'ok' | 'offline' | 'db_unavailable' | 'maintenance'> => {
+  if (res.status === 502 || res.status === 504) {
+    dispatchBackendStatusSignal({
+      online: false,
+      reason: 'offline',
+      message: BACKEND_OFFLINE_MESSAGE,
+    });
+    return 'offline';
+  }
+
+  if (res.status === 503) {
+    const payload = (await res.clone().json().catch(() => null)) as {
+      maintenance?: boolean;
+      databaseUnavailable?: boolean;
+      message?: string;
+      estimatedReturnAt?: string | null;
+    } | null;
+
+    if (payload?.maintenance) {
+      dispatchMaintenanceSignal({
+        active: true,
+        message: payload.message,
+        estimatedReturnAt: payload.estimatedReturnAt,
+      });
+      return 'maintenance';
+    }
+
+    if (payload?.databaseUnavailable) {
+      dispatchBackendStatusSignal({
+        online: false,
+        reason: 'db_unavailable',
+        message: payload.message || 'La base de datos no está disponible temporalmente.',
+      });
+      return 'db_unavailable';
+    }
+  }
+
+  if (res.ok) {
+    dispatchBackendStatusSignal({ online: true });
+  }
+  return 'ok';
+};
+
+const notifyBackendOffline = (err: unknown): string => {
+  console.warn('[API] Servidor inaccesible o apagado:', err);
+  dispatchBackendStatusSignal({
+    online: false,
+    reason: 'offline',
+    message: BACKEND_OFFLINE_MESSAGE,
+  });
+  return BACKEND_OFFLINE_MESSAGE;
+};
+
+const isSilentEndpoint = (endpoint: string): boolean =>
+  endpoint.startsWith('/api/Telemetry') || endpoint === '/api/Maintenance/status';
+
+const labelForMutation = (endpoint: string): string => {
+  if (endpoint.startsWith('/api/Orders')) return 'Procesando pedido...';
+  if (endpoint.startsWith('/api/Auth/login')) return 'Verificando sesión...';
+  if (endpoint.startsWith('/api/Auth')) return 'Actualizando cuenta...';
+  if (endpoint.startsWith('/api/Catalog')) return 'Actualizando catálogo...';
+  if (endpoint.startsWith('/api/Crm')) return 'Guardando clienta...';
+  if (endpoint.startsWith('/api/Leads')) return 'Enviando postulación...';
+  return 'Guardando cambios...';
+};
+
 async function fetchJson<T>(endpoint: string, options?: RequestInit): Promise<T | null> {
-  if (!API_BASE_URL) return null;
+  if (!isApiConfigured()) return null;
+  const lid = isSilentEndpoint(endpoint) ? 0 : beginLoading('read');
   try {
-    const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const res = await fetch(buildApiUrl(endpoint), {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -45,24 +133,16 @@ async function fetchJson<T>(endpoint: string, options?: RequestInit): Promise<T 
       },
     });
 
-    if (res.status === 503) {
-      const maint = (await res.clone().json().catch(() => null)) as {
-        maintenance?: boolean;
-        message?: string;
-        estimatedReturnAt?: string | null;
-      } | null;
-      if (maint?.maintenance) {
-        dispatchMaintenanceSignal({
-          active: true,
-          message: maint.message,
-          estimatedReturnAt: maint.estimatedReturnAt,
-        });
-      }
-    }
+    const availability = await inspectResponseAvailability(res);
 
     if (!res.ok) {
       console.warn(`[API] ${endpoint} responded with status ${res.status}`);
-      if (!endpoint.startsWith('/api/Telemetry')) {
+      if (
+        !endpoint.startsWith('/api/Telemetry') &&
+        availability !== 'maintenance' &&
+        res.status !== 502 &&
+        res.status !== 504
+      ) {
         trackActivity({
           category: 'api_error',
           severity: res.status >= 500 ? 'critical' : 'warning',
@@ -75,12 +155,17 @@ async function fetchJson<T>(endpoint: string, options?: RequestInit): Promise<T 
 
     return (await res.json()) as T;
   } catch (err) {
-    console.warn(`[API] Call to ${endpoint} failed:`, err);
+    notifyBackendOffline(err);
     return null;
+  } finally {
+    endLoading(lid);
   }
 }
 
 const readErrorMessage = async (res: Response): Promise<string> => {
+  if (res.status === 502 || res.status === 504) {
+    return BACKEND_OFFLINE_MESSAGE;
+  }
   try {
     const body = (await res.json()) as {
       message?: string;
@@ -101,64 +186,70 @@ const readErrorMessage = async (res: Response): Promise<string> => {
 /**
  * Petición autenticada que lanza error con el mensaje del backend.
  * Las lecturas tolerantes usan `fetchJson`; las mutaciones usan esta para
- * no simular éxito cuando la API rechaza (401/403/400/500).
+ * no simular éxito cuando la API rechaza (401/403/400/500/offline).
  */
 async function requestJson<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  if (!API_BASE_URL) throw new Error('La API no está configurada.');
-  const res = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...authHeaders(),
-      ...((options.headers as Record<string, string>) || {}),
-    },
-  });
-  if (res.status === 503) {
-    const maint = (await res.clone().json().catch(() => null)) as {
-      maintenance?: boolean;
-      message?: string;
-      estimatedReturnAt?: string | null;
-    } | null;
-    if (maint?.maintenance) {
-      dispatchMaintenanceSignal({
-        active: true,
-        message: maint.message,
-        estimatedReturnAt: maint.estimatedReturnAt,
-      });
-    }
-  }
-  if (!res.ok) {
-    const errMessage = await readErrorMessage(res);
-    if (!endpoint.startsWith('/api/Telemetry')) {
-      trackActivity({
-        category: 'api_error',
-        severity: res.status >= 500 ? 'critical' : 'error',
-        action: `API_${options.method || 'GET'}_${res.status}`,
-        detail: `${endpoint}: ${errMessage}`,
-      });
-    }
-    throw new Error(errMessage);
-  }
+  if (!isApiConfigured()) throw new Error('La API no está configurada.');
   const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET' && !endpoint.startsWith('/api/Telemetry')) {
-    const isOrder = endpoint.startsWith('/api/Orders');
-    const isPublish =
-      endpoint.startsWith('/api/Catalog') ||
-      endpoint.startsWith('/api/Cms') ||
-      endpoint.startsWith('/api/Campaigns') ||
-      endpoint.startsWith('/api/tips') ||
-      endpoint.startsWith('/api/Zones');
-    if (isOrder || isPublish) {
-      trackActivity({
-        category: isOrder ? 'invoice' : 'publish',
-        severity: 'info',
-        action: `${method}_${endpoint.split('/').slice(2, 4).join('_').toUpperCase()}`,
-        detail: endpoint,
+  const isMutation = method !== 'GET';
+  const lid = isSilentEndpoint(endpoint)
+    ? 0
+    : beginLoading(isMutation ? 'mutation' : 'read', isMutation ? labelForMutation(endpoint) : '');
+
+  try {
+    let res: Response;
+    try {
+      res = await fetch(buildApiUrl(endpoint), {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders(),
+          ...((options.headers as Record<string, string>) || {}),
+        },
       });
+    } catch (err) {
+      throw new Error(notifyBackendOffline(err));
     }
+
+    const availability = await inspectResponseAvailability(res);
+
+    if (!res.ok) {
+      const errMessage = await readErrorMessage(res);
+      if (availability === 'maintenance') {
+        throw new MaintenanceModeError(errMessage);
+      }
+      if (!endpoint.startsWith('/api/Telemetry') && res.status !== 502 && res.status !== 504) {
+        trackActivity({
+          category: 'api_error',
+          severity: res.status >= 500 ? 'critical' : 'error',
+          action: `API_${method}_${res.status}`,
+          detail: `${endpoint}: ${errMessage}`,
+        });
+      }
+      throw new Error(errMessage);
+    }
+    if (isMutation && !endpoint.startsWith('/api/Telemetry')) {
+      const isOrder = endpoint.startsWith('/api/Orders');
+      const isPublish =
+        endpoint.startsWith('/api/Catalog') ||
+        endpoint.startsWith('/api/Cms') ||
+        endpoint.startsWith('/api/Campaigns') ||
+        endpoint.startsWith('/api/tips') ||
+        endpoint.startsWith('/api/Zones');
+      if (isOrder || isPublish) {
+        trackActivity({
+          category: isOrder ? 'invoice' : 'publish',
+          severity: 'info',
+          action: `${method}_${endpoint.split('/').slice(2, 4).join('_').toUpperCase()}`,
+          detail: endpoint,
+        });
+      }
+    }
+    if (res.status === 204) return undefined as T;
+    return (await res.json()) as T;
+  } finally {
+    endLoading(lid);
   }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
 }
 
 export const api = {
@@ -166,35 +257,48 @@ export const api = {
     return fetchJson<{ status: string; timestamp: string }>('/health');
   },
 
-  login: async (email: string, password: string): Promise<ApiLoginResponse | null> => {
-    if (!API_BASE_URL) return null;
+  login: async (email: string, password: string): Promise<ApiLoginResponse> => {
+    if (!isApiConfigured()) {
+      return { success: false, token: '', message: 'La API no está configurada en este entorno.' };
+    }
+    const lid = beginLoading('mutation', 'Verificando credenciales...');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/Auth/login`, {
+      const res = await fetch(buildApiUrl('/api/Auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
 
+      await inspectResponseAvailability(res);
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        return { success: false, token: '', message: await readErrorMessage(res) };
+      }
+
       // 401 también trae un cuerpo útil con el mensaje genérico.
       return (await res.json()) as ApiLoginResponse;
     } catch (err) {
-      console.warn('[API] Login failed:', err);
-      return null;
+      return { success: false, token: '', message: notifyBackendOffline(err) };
+    } finally {
+      endLoading(lid);
     }
   },
 
   requestPin: async (email: string, turnstileToken = ''): Promise<{ success: boolean; message?: string; pin?: string | null }> => {
-    if (!API_BASE_URL) return { success: true, pin: null };
+    if (!isApiConfigured()) return { success: true, pin: null };
+    const lid = beginLoading('mutation', 'Generando PIN de respaldo...');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/Auth/request-pin`, {
+      const res = await fetch(buildApiUrl('/api/Auth/request-pin'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, turnstileToken }),
       });
+      await inspectResponseAvailability(res);
       const body = await res.json();
       return res.ok ? body : { success: false, message: await readErrorMessage(res) };
-    } catch {
-      return { success: false, message: 'No fue posible conectar con el servidor.' };
+    } catch (err) {
+      return { success: false, message: notifyBackendOffline(err) };
+    } finally {
+      endLoading(lid);
     }
   },
 
@@ -204,17 +308,25 @@ export const api = {
     newPassword: string,
     turnstileToken = ''
   ): Promise<{ success: boolean; message?: string }> => {
-    if (!API_BASE_URL) return { success: true };
+    if (!isApiConfigured()) return { success: true };
+    const lid = beginLoading('mutation', 'Actualizando contraseña...');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/Auth/reset-password`, {
+      const res = await fetch(buildApiUrl('/api/Auth/reset-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, pinCode, newPassword, turnstileToken }),
       });
+      await inspectResponseAvailability(res);
       return res.ok ? { success: true } : { success: false, message: await readErrorMessage(res) };
-    } catch {
-      return { success: false, message: 'No fue posible conectar con el servidor.' };
+    } catch (err) {
+      return { success: false, message: notifyBackendOffline(err) };
+    } finally {
+      endLoading(lid);
     }
+  },
+
+  verifyMe: async (): Promise<ApiUser | null> => {
+    return fetchJson<ApiUser>('/api/Auth/me');
   },
 
   getProducts: async (onlyActive = true): Promise<ApiProduct[] | null> => {
@@ -375,6 +487,9 @@ export const api = {
   purgeTelemetryLogs: async (daysOlderThan = 30): Promise<{ deleted: number; daysOlderThan: number }> =>
     requestJson(`/api/Telemetry/purge?daysOlderThan=${daysOlderThan}`, { method: 'DELETE' }),
 
+  purgeTelemetryErrors: async (): Promise<{ deleted: number }> =>
+    requestJson('/api/Telemetry/errors', { method: 'DELETE' }),
+
   getMaintenanceSummary: async (): Promise<{
     status: string;
     environment: string;
@@ -442,13 +557,22 @@ export const api = {
   deleteVideoTip: async (id: string): Promise<{ success: boolean }> =>
     requestJson<{ success: boolean }>(`/api/Cms/videos/${id}`, { method: 'DELETE' }),
 
+  getAboutSection: async (): Promise<{ key: string; jsonPayload?: string | null; updatedAt?: string | null } | null> =>
+    fetchJson<{ key: string; jsonPayload?: string | null; updatedAt?: string | null }>('/api/Cms/about'),
+
+  saveAboutSection: async (jsonPayload: string): Promise<{ key: string; jsonPayload: string; updatedAt: string }> =>
+    requestJson<{ key: string; jsonPayload: string; updatedAt: string }>('/api/Cms/about', {
+      method: 'POST',
+      body: JSON.stringify({ jsonPayload }),
+    }),
+
   createLead: async (
     lead: LeadProspect
   ): Promise<{ success: boolean; message?: string }> => {
     // Modo demostración sin API: se conserva el comportamiento visual.
-    if (!API_BASE_URL) return { success: true };
+    if (!isApiConfigured()) return { success: true };
     try {
-      const res = await fetch(`${API_BASE_URL}/api/Leads/join`, {
+      const res = await fetch(buildApiUrl('/api/Leads/join'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -466,15 +590,15 @@ export const api = {
         }),
       });
 
+      await inspectResponseAvailability(res);
       if (!res.ok) {
         return { success: false, message: await readErrorMessage(res) };
       }
       return { success: true };
     } catch (err) {
-      console.warn('[API] Error submitting lead:', err);
       return {
         success: false,
-        message: 'No pudimos enviar tu postulación. Revisa tu conexión e inténtalo de nuevo.',
+        message: notifyBackendOffline(err),
       };
     }
   },
@@ -589,18 +713,24 @@ export const api = {
     file: File,
     subFolder = 'general'
   ): Promise<{ url: string; absoluteUrl: string; sizeBytes: number; fileName: string }> => {
-    if (!API_BASE_URL) throw new Error('La API no está configurada.');
+    if (!isApiConfigured()) throw new Error('La API no está configurada.');
 
     const formData = new FormData();
     formData.append('file', file);
     formData.append('subFolder', subFolder);
 
-    const res = await fetch(`${API_BASE_URL}/api/Media/upload`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: formData,
-    });
+    let res: Response;
+    try {
+      res = await fetch(buildApiUrl('/api/Media/upload'), {
+        method: 'POST',
+        headers: authHeaders(),
+        body: formData,
+      });
+    } catch (err) {
+      throw new Error(notifyBackendOffline(err));
+    }
 
+    await inspectResponseAvailability(res);
     if (!res.ok) throw new Error(await readErrorMessage(res));
 
     const data = (await res.json()) as {
@@ -612,7 +742,7 @@ export const api = {
 
     return {
       url: data.url,
-      absoluteUrl: `${API_BASE_URL}${data.url}`,
+      absoluteUrl: `${getApiBaseUrl()}${data.url}`,
       sizeBytes: data.sizeBytes ?? data.size ?? file.size,
       fileName: data.fileName ?? file.name,
     };

@@ -209,92 +209,15 @@ public class OrdersController : ControllerBase
             string.Equals(dto.Source, "web_catalogo", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(dto.Source, "tienda_web", StringComparison.OrdinalIgnoreCase);
 
-        // Anti-tampering: en todos los pedidos el precio y nombre SIEMPRE salen del catálogo activo.
-        var orderItems = new List<OrderItem>();
         var productIds = dto.Items.Select(i => i.ProductId).Distinct().ToList();
         if (productIds.Count != dto.Items.Count)
             return BadRequest(new { message = "Hay productos duplicados en el pedido." });
 
-        var products = await _db.Products
-            .Where(p => productIds.Contains(p.Id) && p.IsActive)
-            .ToDictionaryAsync(p => p.Id);
-
         foreach (var item in dto.Items)
         {
-            if (!products.TryGetValue(item.ProductId, out var product))
-                return BadRequest(new { message = $"Producto no disponible: {item.ProductSku}." });
-            if (product.Price <= 0)
-                return BadRequest(new { message = $"El producto {product.Name} no tiene un precio válido configurado." });
             if (item.Quantity is < 1 or > 99)
                 return BadRequest(new { message = "La cantidad por referencia debe estar entre 1 y 99." });
-            if (product.Stock.HasValue)
-            {
-                if (product.Stock.Value <= 0)
-                    return BadRequest(new { message = $"Producto agotado temporalmente: {product.Name}." });
-                if (product.Stock.Value < item.Quantity)
-                    return BadRequest(new { message = $"Solo quedan {product.Stock.Value} unidad(es) disponibles de {product.Name}." });
-                product.Stock = Math.Max(0, product.Stock.Value - item.Quantity);
-                if (product.Stock.Value <= product.MinStockAlert)
-                {
-                    await _db.Notifications.AddAsync(new SystemNotification
-                    {
-                        Id = $"notif-stk-{product.Id}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
-                        TargetRole = AuthRoles.Director,
-                        Type = product.Stock.Value <= 0 ? "producto_agotado" : "stock_bajo",
-                        Title = product.Stock.Value <= 0 ? $"Producto agotado: {product.Code}" : $"Stock bajo: {product.Code}",
-                        Message = $"{product.Name} quedó con {product.Stock.Value} unidad(es) tras el pedido.",
-                        ReferenceId = product.Id,
-                        TargetRoute = "/admin/catalogo",
-                        CreatedAt = DateTime.UtcNow
-                    });
-                }
-            }
-
-            orderItems.Add(new OrderItem
-            {
-                ProductId = product.Id,
-                ProductSku = product.Code,
-                ProductName = product.Name,
-                UnitPrice = product.Price,
-                Quantity = item.Quantity,
-                Subtotal = Math.Round(product.Price * item.Quantity, 2)
-            });
         }
-
-        var source = isWebOrder ? "web_catalogo" : "venta_directa";
-        var notes = dto.Notes;
-
-        var assignment = await ResolveConsultantAsync(dto, isWebOrder);
-        var consultant = assignment.AssignedUser;
-        if (consultant == null)
-            return BadRequest(new { message = "No hay una asesora o coordinación activa disponible para recibir el pedido." });
-
-        var resolvedZoneLabel = assignment.MatchedZone?.Name
-            ?? (string.IsNullOrWhiteSpace(dto.CoverageZone) ? dto.ClientCity.Trim() : dto.CoverageZone.Trim());
-
-        var order = new Order
-        {
-            ClientId = dto.ClientId,
-            ClientName = dto.ClientName.Trim(),
-            ClientPhone = dto.ClientPhone.Trim(),
-            ClientCity = assignment.MatchedZone?.City ?? dto.ClientCity.Trim(),
-            ClientAddress = dto.ClientAddress?.Trim() ?? string.Empty,
-            ClientEmail = dto.ClientEmail?.Trim() ?? string.Empty,
-            ClientDocumentId = dto.ClientDocumentId?.Trim() ?? string.Empty,
-            ClientNeighborhood = dto.ClientNeighborhood?.Trim() ?? string.Empty,
-            ClientPostalCode = dto.ClientPostalCode?.Trim() ?? string.Empty,
-            ConsultantId = consultant.Id,
-            ConsultantName = consultant.FullName,
-            Source = source,
-            Notes = notes,
-            PromoAcknowledgmentsJson = string.IsNullOrWhiteSpace(dto.PromoAcknowledgmentsJson) ? "[]" : dto.PromoAcknowledgmentsJson,
-            CoverageZone = resolvedZoneLabel,
-            CoverageZoneId = assignment.MatchedZone?.Id ?? dto.CoverageZoneId,
-            IdempotencyKey = key,
-            AcceptedHabeasData = true,
-            Items = orderItems
-        };
-        order.TotalAmount = order.Items.Sum(i => i.Subtotal);
 
         var requestedPayments = dto.Payments ?? new List<CreatePaymentDto>();
         if (requestedPayments.Count > 20)
@@ -309,56 +232,193 @@ public class OrdersController : ControllerBase
         }
 
         var paidAmount = requestedPayments.Sum(p => p.Amount);
-        if (paidAmount > order.TotalAmount + 0.01m)
-            return BadRequest(new { message = "La suma de los pagos supera el total del pedido." });
+        var source = isWebOrder ? "web_catalogo" : "venta_directa";
+        var notes = dto.Notes;
 
-        order.Payments = requestedPayments.Select(p => new OrderPayment
-        {
-            Id = Guid.NewGuid().ToString(),
-            OrderId = order.Id,
-            Amount = p.Amount,
-            Method = p.Method.ToLowerInvariant(),
-            Note = p.Note,
-            RegisteredBy = string.IsNullOrWhiteSpace(CurrentUserId) ? null : CurrentUserId,
-            Date = p.Date ?? DateTime.UtcNow,
-        }).ToList();
-        order.PaymentStatus = DerivePaymentStatus(order.TotalAmount, paidAmount);
+        Order? createdOrder = null;
+        string? effectiveWhatsapp = null;
+        string? assignmentReason = null;
+        IActionResult? validationError = null;
 
-        // Serializa la generación del correlativo dentro de la instancia para
-        // evitar dos facturas con el mismo número bajo clics simultáneos.
-        await InvoiceLock.WaitAsync();
+        // Serializa stock, correlativo de factura y creación de pagos/notificaciones
+        // dentro de una transacción SQL atómica todo-o-nada.
+        await InvoiceLock.WaitAsync(HttpContext.RequestAborted);
         try
         {
-            order.InvoiceNumber = await NextInvoiceNumberAsync();
-            _db.Orders.Add(order);
-            if (isWebOrder)
+            var strategy = _db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
             {
-                await ZoneOrderAssignmentHelper.CreateWebOrderNotificationsAsync(
-                    _db,
-                    order,
-                    consultant,
-                    order.CoverageZone,
-                    assignment.EscalatedToCoordination
-                );
-            }
-            if (!string.IsNullOrWhiteSpace(order.PromoAcknowledgmentsJson) && order.PromoAcknowledgmentsJson != "[]")
-            {
-                var actor = string.IsNullOrWhiteSpace(CurrentUserId) ? order.ClientPhone : CurrentUserId;
-                await _audit.LogAsync(actor, "CONSTANCIA_PROMO_ORDEN", "pedidos", order.Id,
-                    new { order.InvoiceNumber, order.Source, acknowledgments = order.PromoAcknowledgmentsJson },
-                    HttpContext.Connection.RemoteIpAddress?.ToString());
-            }
-            await _db.SaveChangesAsync();
+                await using var tx = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    var dup = await _db.Orders.AsNoTracking().Include(o => o.Items)
+                        .FirstOrDefaultAsync(o => o.IdempotencyKey == key, HttpContext.RequestAborted);
+                    if (dup != null)
+                    {
+                        createdOrder = dup;
+                        return;
+                    }
+                }
+
+                // Anti-tampering: precios, stock y nombres salen siempre del catálogo en BD.
+                var products = await _db.Products
+                    .Where(p => productIds.Contains(p.Id) && p.IsActive)
+                    .ToDictionaryAsync(p => p.Id, HttpContext.RequestAborted);
+
+                var orderItems = new List<OrderItem>();
+                foreach (var item in dto.Items)
+                {
+                    if (!products.TryGetValue(item.ProductId, out var product))
+                    {
+                        validationError = BadRequest(new { message = $"Producto no disponible: {item.ProductSku}." });
+                        return;
+                    }
+                    if (product.Price <= 0)
+                    {
+                        validationError = BadRequest(new { message = $"El producto {product.Name} no tiene un precio válido configurado." });
+                        return;
+                    }
+                    if (product.Stock.HasValue)
+                    {
+                        if (product.Stock.Value <= 0)
+                        {
+                            validationError = BadRequest(new { message = $"Producto agotado temporalmente: {product.Name}." });
+                            return;
+                        }
+                        if (product.Stock.Value < item.Quantity)
+                        {
+                            validationError = BadRequest(new { message = $"Solo quedan {product.Stock.Value} unidad(es) disponibles de {product.Name}." });
+                            return;
+                        }
+                        product.Stock = Math.Max(0, product.Stock.Value - item.Quantity);
+                        if (product.Stock.Value <= product.MinStockAlert)
+                        {
+                            await _db.Notifications.AddAsync(new SystemNotification
+                            {
+                                Id = SystemNotification.CreateId("notif-stk"),
+                                TargetRole = AuthRoles.Director,
+                                Type = product.Stock.Value <= 0 ? "producto_agotado" : "stock_bajo",
+                                Title = SystemNotification.Truncate(product.Stock.Value <= 0 ? $"Producto agotado: {product.Code}" : $"Stock bajo: {product.Code}", 150),
+                                Message = SystemNotification.Truncate($"{product.Name} quedó con {product.Stock.Value} unidad(es) tras el pedido.", 500),
+                                ReferenceId = product.Id,
+                                TargetRoute = "/admin/catalogo",
+                                CreatedAt = DateTime.UtcNow
+                            }, HttpContext.RequestAborted);
+                        }
+                    }
+
+                    orderItems.Add(new OrderItem
+                    {
+                        ProductId = product.Id,
+                        ProductSku = product.Code,
+                        ProductName = product.Name,
+                        UnitPrice = product.Price,
+                        Quantity = item.Quantity,
+                        Subtotal = Math.Round(product.Price * item.Quantity, 2)
+                    });
+                }
+
+                var assignment = await ResolveConsultantAsync(dto, isWebOrder);
+                var consultant = assignment.AssignedUser;
+                if (consultant == null)
+                {
+                    validationError = BadRequest(new { message = "No hay una asesora o coordinación activa disponible para recibir el pedido." });
+                    return;
+                }
+
+                var totalAmount = orderItems.Sum(i => i.Subtotal);
+                if (paidAmount > totalAmount + 0.01m)
+                {
+                    validationError = BadRequest(new { message = "La suma de los pagos supera el total del pedido." });
+                    return;
+                }
+
+                var resolvedZoneLabel = assignment.MatchedZone?.Name
+                    ?? (string.IsNullOrWhiteSpace(dto.CoverageZone) ? dto.ClientCity.Trim() : dto.CoverageZone.Trim());
+
+                var order = new Order
+                {
+                    ClientId = dto.ClientId,
+                    ClientName = dto.ClientName.Trim(),
+                    ClientPhone = dto.ClientPhone.Trim(),
+                    ClientCity = assignment.MatchedZone?.City ?? dto.ClientCity.Trim(),
+                    ClientAddress = dto.ClientAddress?.Trim() ?? string.Empty,
+                    ClientEmail = dto.ClientEmail?.Trim() ?? string.Empty,
+                    ClientDocumentId = dto.ClientDocumentId?.Trim() ?? string.Empty,
+                    ClientNeighborhood = dto.ClientNeighborhood?.Trim() ?? string.Empty,
+                    ClientPostalCode = dto.ClientPostalCode?.Trim() ?? string.Empty,
+                    ConsultantId = consultant.Id,
+                    ConsultantName = consultant.FullName,
+                    Source = source,
+                    Notes = notes,
+                    PromoAcknowledgmentsJson = string.IsNullOrWhiteSpace(dto.PromoAcknowledgmentsJson) ? "[]" : dto.PromoAcknowledgmentsJson,
+                    CoverageZone = resolvedZoneLabel,
+                    CoverageZoneId = assignment.MatchedZone?.Id ?? dto.CoverageZoneId,
+                    IdempotencyKey = key,
+                    AcceptedHabeasData = true,
+                    Items = orderItems,
+                    TotalAmount = totalAmount,
+                    InvoiceNumber = await NextInvoiceNumberAsync(),
+                };
+
+                order.Payments = requestedPayments.Select(p => new OrderPayment
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    OrderId = order.Id,
+                    Amount = p.Amount,
+                    Method = p.Method.ToLowerInvariant(),
+                    Note = p.Note,
+                    RegisteredBy = string.IsNullOrWhiteSpace(CurrentUserId) ? null : CurrentUserId,
+                    Date = p.Date ?? DateTime.UtcNow,
+                }).ToList();
+                order.PaymentStatus = DerivePaymentStatus(order.TotalAmount, paidAmount);
+
+                _db.Orders.Add(order);
+                if (isWebOrder)
+                {
+                    await ZoneOrderAssignmentHelper.CreateWebOrderNotificationsAsync(
+                        _db,
+                        order,
+                        consultant,
+                        order.CoverageZone,
+                        assignment.EscalatedToCoordination
+                    );
+                }
+
+                await _db.SaveChangesAsync(HttpContext.RequestAborted);
+                await tx.CommitAsync(HttpContext.RequestAborted);
+
+                createdOrder = order;
+                effectiveWhatsapp = assignment.EffectiveWhatsapp ?? consultant.Phone;
+                assignmentReason = assignment.AssignmentReason;
+            });
         }
         finally
         {
             InvoiceLock.Release();
         }
 
-        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        await _audit.LogAsync(string.IsNullOrWhiteSpace(CurrentUserId) ? order.ClientEmail : CurrentUserId, "CREAR_PEDIDO", "pedidos", order.Id, new { order.InvoiceNumber, order.TotalAmount, order.ClientName, order.Source, order.CoverageZone, assignmentReason = assignment.AssignmentReason }, ip);
+        if (validationError != null) return validationError;
+        if (createdOrder == null) return StatusCode(500, new { message = "No se pudo confirmar la creación del pedido." });
 
-        return CreatedAtAction(nameof(GetById), new { id = order.Id }, MapToDto(order, assignment.EffectiveWhatsapp ?? consultant.Phone));
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        if (!string.IsNullOrWhiteSpace(createdOrder.PromoAcknowledgmentsJson) && createdOrder.PromoAcknowledgmentsJson != "[]")
+        {
+            var promoActor = string.IsNullOrWhiteSpace(CurrentUserId) ? createdOrder.ClientPhone : CurrentUserId;
+            await _audit.LogAsync(promoActor, "CONSTANCIA_PROMO_ORDEN", "pedidos", createdOrder.Id,
+                new { createdOrder.InvoiceNumber, createdOrder.Source, acknowledgments = createdOrder.PromoAcknowledgmentsJson }, ip);
+        }
+
+        await _audit.LogAsync(
+            string.IsNullOrWhiteSpace(CurrentUserId) ? createdOrder.ClientEmail : CurrentUserId,
+            "CREAR_PEDIDO",
+            "pedidos",
+            createdOrder.Id,
+            new { createdOrder.InvoiceNumber, createdOrder.TotalAmount, createdOrder.ClientName, createdOrder.Source, createdOrder.CoverageZone, assignmentReason },
+            ip);
+
+        return CreatedAtAction(nameof(GetById), new { id = createdOrder.Id }, MapToDto(createdOrder, effectiveWhatsapp));
     }
 
     [HttpPatch("{id}/status")]
@@ -450,23 +510,38 @@ public class OrdersController : ControllerBase
         if (paidAmount < 0)
             return BadRequest(new { message = "Los reembolsos superan el dinero recibido en el pedido." });
 
-        _db.OrderPayments.RemoveRange(order.Payments);
-        order.Payments = payments.Select(p => new OrderPayment
+        var strategy = _db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            Id = Guid.NewGuid().ToString(),
-            OrderId = order.Id,
-            Amount = p.Amount,
-            Method = p.Method.ToLowerInvariant(),
-            Note = p.Note,
-            RegisteredBy = string.IsNullOrWhiteSpace(CurrentUserId) ? null : CurrentUserId,
-            Date = p.Date ?? DateTime.UtcNow,
-        }).ToList();
-        order.PaymentStatus = order.DeliveryStatus == "cancelado"
-            ? "anulada"
-            : DerivePaymentStatus(order.TotalAmount, paidAmount);
-        order.UpdatedAt = DateTime.UtcNow;
+            await using var tx = await _db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+            _db.OrderPayments.RemoveRange(order.Payments);
+            order.Payments = payments.Select(p => new OrderPayment
+            {
+                Id = Guid.NewGuid().ToString(),
+                OrderId = order.Id,
+                Amount = p.Amount,
+                Method = p.Method.ToLowerInvariant(),
+                Note = p.Note,
+                RegisteredBy = string.IsNullOrWhiteSpace(CurrentUserId) ? null : CurrentUserId,
+                Date = p.Date ?? DateTime.UtcNow,
+            }).ToList();
+            order.PaymentStatus = order.DeliveryStatus == "cancelado"
+                ? "anulada"
+                : DerivePaymentStatus(order.TotalAmount, paidAmount);
+            order.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync();
+            await _db.SaveChangesAsync(HttpContext.RequestAborted);
+            await tx.CommitAsync(HttpContext.RequestAborted);
+        });
+
+        await _audit.LogAsync(
+            CurrentUserId,
+            "ACTUALIZAR_PAGOS_PEDIDO",
+            "pedidos",
+            order.Id,
+            new { order.InvoiceNumber, paidAmount, order.PaymentStatus, paymentsCount = order.Payments.Count },
+            HttpContext.Connection.RemoteIpAddress?.ToString());
+
         return Ok(MapToDto(order));
     }
 
@@ -493,11 +568,11 @@ public class OrdersController : ControllerBase
 
         await _db.Notifications.AddAsync(new SystemNotification
         {
-            Id = $"notif-reasg-{order.Id}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
+            Id = SystemNotification.CreateId("notif-reasg"),
             UserId = target.Id,
             Type = "pedido_reasignado",
             Title = "Te reasignaron un pedido para atención",
-            Message = $"Coordinación te asignó el pedido {order.InvoiceNumber} de {order.ClientName} ({order.CoverageZone}) por ${order.TotalAmount:N0} COP.",
+            Message = SystemNotification.Truncate($"Coordinación te asignó el pedido {order.InvoiceNumber} de {order.ClientName} ({order.CoverageZone}) por ${order.TotalAmount:N0} COP.", 500),
             ReferenceId = order.Id,
             TargetRoute = "/consultora/ventas",
             CreatedAt = DateTime.UtcNow

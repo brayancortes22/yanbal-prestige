@@ -240,8 +240,21 @@ export const NewSaleView: React.FC = () => {
     });
   };
 
+  const cartQuantities = useMemo(
+    () =>
+      cartItems.reduce<Record<string, number>>((acc, item) => {
+        acc[item.productId] = item.quantity;
+        return acc;
+      }, {}),
+    [cartItems]
+  );
+
   const updateQuantity = (productId: string, quantity: number) => {
-    const safe = Math.max(1, Math.min(99, quantity));
+    if (quantity <= 0) {
+      setCartItems((prev) => prev.filter((item) => item.productId !== productId));
+      return;
+    }
+    const safe = Math.min(99, quantity);
     setCartItems((prev) =>
       prev.map((item) =>
         item.productId === productId
@@ -390,8 +403,8 @@ export const NewSaleView: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <section className="order-1 space-y-3 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-xs lg:col-span-2">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <section className="order-1 space-y-3 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-xs lg:col-span-7">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-brand-apricot">
                 Paso 1
@@ -426,7 +439,7 @@ export const NewSaleView: React.FC = () => {
             />
           </section>
 
-          <aside className="order-2 space-y-4 lg:col-span-1 lg:row-span-2 lg:sticky lg:top-36 lg:self-start">
+          <aside className="order-2 space-y-4 lg:col-span-5 lg:row-span-2 lg:sticky lg:top-36 lg:self-start">
             <section className="space-y-3 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-xs">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-brand-apricot">
@@ -511,14 +524,18 @@ export const NewSaleView: React.FC = () => {
             </div>
           </aside>
 
-          <div className="order-3 space-y-5 lg:col-span-2">
+          <div className="order-3 space-y-5 lg:col-span-7">
             <SaleAdvisorPanel
               selectedClient={myClients.find((c) => c.id === selectedClientId)}
               cartItems={cartItems}
               products={products}
               onQuickAdd={(product) => addProduct(product, 1)}
             />
-            <SaleProductTable products={products} onAdd={addProduct} />
+            <SaleProductTable
+              products={products}
+              cartQuantities={cartQuantities}
+              onAdd={addProduct}
+            />
           </div>
         </form>
       </div>

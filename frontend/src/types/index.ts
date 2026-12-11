@@ -92,8 +92,18 @@ export interface AboutTimelineItem {
   text: string;
 }
 
+export interface AboutWorkScene {
+  id: string;
+  badge: string;
+  title: string;
+  caption: string;
+  advisorName?: string;
+  image: string;
+}
+
 export interface AboutContentConfig {
   timeline?: AboutTimelineItem[];
+  workScenes?: AboutWorkScene[];
   historyTag: string;
   historyTitle: string;
   historyDesc: string;
@@ -275,6 +285,8 @@ export interface CampaignItem {
   endDate: string;
   isActive: boolean;
   autoDeactivateOnEnd: boolean;
+  reactivatedProductsCount?: number;
+  reactivatePausedProducts?: boolean;
 }
 
 export type CoverageZoneType = 'urbana' | 'periferica' | 'rural' | 'municipio';

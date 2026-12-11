@@ -53,4 +53,5 @@ public interface ITelemetryService
     );
 
     Task<int> PurgeOlderThanDaysAsync(int daysOlderThan = 30, CancellationToken ct = default);
+    Task<int> PurgeErrorsAsync(CancellationToken ct = default);
 }

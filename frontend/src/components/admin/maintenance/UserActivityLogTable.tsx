@@ -38,6 +38,7 @@ interface Props {
   setSearchQuery: (v: string) => void;
   isDeveloper: boolean;
   onPurgeOld: () => void;
+  onPurgeErrors: () => void;
 }
 
 const CAT_BADGE: Record<string, { label: string; cls: string }> = {
@@ -64,6 +65,7 @@ export const UserActivityLogTable: React.FC<Props> = ({
   setSearchQuery,
   isDeveloper,
   onPurgeOld,
+  onPurgeErrors,
 }) => (
   <div className="space-y-4">
     {summary && (
@@ -151,14 +153,24 @@ export const UserActivityLogTable: React.FC<Props> = ({
             className="flex-1 sm:w-72 rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-1.5 text-xs"
           />
           {isDeveloper && (
-            <button
-              type="button"
-              onClick={onPurgeOld}
-              title="Elimina registros técnicos de telemetría con más de 30 días"
-              className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Purgar &gt;30d
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onPurgeErrors}
+                title="Elimina registros técnicos de errores JS/API ya atendidos sin afectar la auditoría oficial"
+                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Limpiar errores
+              </button>
+              <button
+                type="button"
+                onClick={onPurgeOld}
+                title="Elimina registros técnicos de telemetría con más de 30 días"
+                className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-stone-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Purgar &gt;30d
+              </button>
+            </>
           )}
         </div>
       </div>
