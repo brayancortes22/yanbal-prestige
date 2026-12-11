@@ -17,50 +17,50 @@ export interface StageSubjectConfig {
 export const STAGE_SUBJECTS: Record<StageSubjectKey, StageSubjectConfig> = {
   hero: {
     key: 'hero',
-    src: '/images/home/zorvela-serum-cutout.png',
+    src: '/images/home/zorvela-serum-cutout.webp',
     label: 'Sérum Facial Botánico',
     auraGradient:
-      'radial-gradient(circle, rgba(232, 212, 139, 0.48) 0%, rgba(232, 93, 54, 0.16) 55%, transparent 76%)',
+      'radial-gradient(closest-side, rgba(232, 212, 139, 0.42) 0%, rgba(232, 93, 54, 0.14) 50%, transparent 100%)',
     scaleAdjust: 1.0,
   },
   solar: {
     key: 'solar',
-    src: '/images/home/solar-spf-cutout.png',
+    src: '/images/home/solar-spf-cutout.webp',
     label: 'Protección Solar Total Block',
     auraGradient:
-      'radial-gradient(circle, rgba(125, 168, 255, 0.34) 0%, rgba(232, 212, 139, 0.22) 56%, transparent 76%)',
+      'radial-gradient(closest-side, rgba(125, 168, 255, 0.30) 0%, rgba(232, 212, 139, 0.18) 50%, transparent 100%)',
     scaleAdjust: 1.03,
   },
   rostro: {
     key: 'rostro',
-    src: '/images/home/crema-sentiva-cutout.png',
+    src: '/images/home/crema-sentiva-cutout.webp',
     label: 'Tratamiento Facial Sentiva',
     auraGradient:
-      'radial-gradient(circle, rgba(242, 214, 145, 0.56) 0%, rgba(232, 93, 54, 0.18) 56%, transparent 76%)',
+      'radial-gradient(closest-side, rgba(242, 214, 145, 0.48) 0%, rgba(232, 93, 54, 0.14) 50%, transparent 100%)',
     scaleAdjust: 0.96,
   },
   perfumes: {
     key: 'perfumes',
-    src: '/images/home/perfume-ccori-cutout.png',
+    src: '/images/home/perfume-ccori-cutout.webp',
     label: 'Alta Perfumería Ccori',
     auraGradient:
-      'radial-gradient(circle, rgba(245, 195, 168, 0.48) 0%, rgba(201, 162, 39, 0.22) 56%, transparent 76%)',
+      'radial-gradient(closest-side, rgba(245, 195, 168, 0.42) 0%, rgba(201, 162, 39, 0.18) 50%, transparent 100%)',
     scaleAdjust: 1.02,
   },
   joyeria: {
     key: 'joyeria',
-    src: '/images/home/joyeria-oro-cutout.png',
+    src: '/images/home/joyeria-oro-cutout.webp',
     label: 'Joyería Artesanal Oro 24K',
     auraGradient:
-      'radial-gradient(circle, rgba(255, 224, 130, 0.56) 0%, rgba(212, 160, 23, 0.22) 56%, transparent 76%)',
+      'radial-gradient(closest-side, rgba(255, 224, 130, 0.48) 0%, rgba(212, 160, 23, 0.18) 50%, transparent 100%)',
     scaleAdjust: 1.08,
   },
   maquillaje: {
     key: 'maquillaje',
-    src: '/images/home/labial-luxe-cutout.png',
+    src: '/images/home/labial-luxe-cutout.webp',
     label: 'Maquillaje Hydra-Lip Luxe',
     auraGradient:
-      'radial-gradient(circle, rgba(232, 93, 54, 0.36) 0%, rgba(232, 212, 139, 0.24) 56%, transparent 76%)',
+      'radial-gradient(closest-side, rgba(232, 93, 54, 0.32) 0%, rgba(232, 212, 139, 0.18) 50%, transparent 100%)',
     scaleAdjust: 1.02,
   },
 };

@@ -192,6 +192,21 @@ html.dark .specular-glass-warm {
     0 22px 54px -16px rgba(0, 0, 0, 0.55);
 }
 
+/* En móvil táctil evita múltiples pasadas de backdrop-filter sobre el canvas WebGL animado */
+@media (max-width: 767px) {
+  .specular-glass-warm {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  html.dark .specular-glass-warm,
+  .specular-glass-dark {
+    background: rgba(34, 19, 21, 0.92);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
 @keyframes heroLineRise {
   from {
     opacity: 0;

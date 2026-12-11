@@ -103,12 +103,12 @@ export const VideoSection: React.FC = () => {
       </div>
 
       <img
-        src="/images/home/floral-camellia-cutout.png"
+        src="/images/home/floral-camellia-cutout.webp"
         alt=""
         aria-hidden="true"
         data-parallax-speed="-0.15"
         data-parallax-rotate="6"
-        className="pointer-events-none absolute -bottom-6 -right-4 z-[6] w-24 select-none opacity-70 drop-shadow-xl sm:w-32 lg:-bottom-10 lg:-right-8 lg:w-44"
+        className="pointer-events-none absolute -bottom-6 -right-4 z-[6] w-24 select-none opacity-70 md:drop-shadow-xl sm:w-32 lg:-bottom-10 lg:-right-8 lg:w-44"
       />
 
       <div className="relative z-30 mx-auto max-w-7xl space-y-10 px-5 sm:px-10 lg:px-14">
