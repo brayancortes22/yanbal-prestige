@@ -72,9 +72,11 @@ Desarrollado bajo la metodología **Ciclo Completo bscl**, estándar estético *
   - **Plantilla Excel / CSV de Catálogo (27 columnas C12, retrocompatible con 18)**: soporta línea interna, contenido neto, unidad legal (`ml`/`g`), página de cartilla, precio privado de capitalización, matriz de variantes con SKU propio (`Label:SKU`), condición de combo, advertencias clínicas e imágenes por URL o pegadas.
   - **Escáner Inteligente de Cartilla PDF en 2 Pasadas + IA Opcional**: extrae páginas multi-producto (`423` SKUs únicos en `COL_2026_C12.pdf`), detecta marcadores numéricos `#1..#20` sobre las fotos para pre-encuadrar el recortador visual (`PdfPageCropperModal`), resuelve precios compartidos (`c/u`) en pliegos dobles enfrentados, soporta SKUs reales de 1 dígito (`3, 7, 8`), cruza `P. Capitalización` desde `Entrenos`, persiste borradores en `IndexedDB` v2 (`BackgroundTasksDock`) y admite extracción multimodal opcional (`Gemini` / `Claude` / `OpenAI`) con caché `SHA-256` en MySQL (`pdf_ai_extraccion_cache`).
   - **Protección Anti-Duplicados y Anti-Sobrescritura**: bloqueo explícito `HTTP 409 Conflict` en formulario manual (`ProductForm.tsx` + `POST /api/Catalog/products`) si el SKU ya pertenece a otro producto, e indicadores por fila **`Nuevo`** vs **`Actualizará existente`** (con control para omitir existentes en 1 clic) en las vistas previas de Excel/CSV y Escáner PDF.
-- **Blindaje Normativo, Anti-Bots y Mantenimiento (`SUPER_ADMIN` / `DIRECTORA`)**:
+- **Blindaje Normativo, Anti-Bots, Transacciones y Mantenimiento (`SUPER_ADMIN` / `DIRECTORA`)**:
   - Validación atómica obligatoria en frontend (`formValidators.ts`) y backend (`ProductValidationHelper.cs`, rechazando precios `< $100 COP`, nombres basura o URLs inseguras), `BotFilterMiddleware` contra escáneres (`sqlmap`, `nikto`) y peticiones mutantes sin `User-Agent`, bloqueo de correos desechables en `/unete`, compresión `Brotli/Gzip` y comprobantes internos de venta alineados con normativa DIAN (`fiscalDisclaimer.ts`).
-  - `/admin/mantenimiento` expone interruptor global de ventana de mantenimiento (`HTTP 503` con bypass exclusivo `Developer`), salud de MySQL, inventario en riesgo, cierre de campañas vencidas, bitácora `auditoria_eventos` enriquecida con actor y telemetría sanitizada (`registro_actividad_usuarios`).
+  - `/admin/mantenimiento` expone interruptor global de ventana de mantenimiento (`HTTP 503` con bypass exclusivo `Developer`), salud de MySQL tolerante a desconexiones, inventario en riesgo, cierre de campañas vencidas, bitácora `auditoria_eventos` enriquecida con actor en scope aislado (`AuditService`), telemetría sanitizada (`registro_actividad_usuarios`) libre de ruido HMR en desarrollo y botón de depuración selectiva de errores (`DELETE /api/Telemetry/errors`).
+  - **Resiliencia Transaccional y Detección de Backend Apagado**: `GlobalExceptionMiddleware` devuelve contratos JSON uniformes (`503` estructurado ante caídas de MySQL, `409` ante colisiones o concurrencia), `OrdersController` (`Create`/`UpdatePayments`) y `CatalogService.SaveProductBatchAsync` operan bajo transacciones SQL atómicas (`BeginTransactionAsync`), y el frontend (`api.ts` + `BackendStatusBanner.tsx` limitado por `routeScope.ts`) muestra el aviso técnico únicamente en rutas internas (`/admin/*`, `/consultora/*`, `/recuperar-clave`) para proteger la experiencia y privacidad frente al usuario final.
+  - **Estética Editorial Unificada Silk Champagne / Espresso Nocturno, Logo SVG, Barra Fija y Carrito Boutique**: Emblema vectorial transparente (`BrandLogo.tsx`, `zorvela-logo.svg`, `BrandLoaderOverlay.tsx` sin fondo blanco en claro u oscuro), barra superior unificada (`Header.tsx`) que fija simultáneamente el cintillo de campaña (`<aside>`) y la navegación (`<header>`) sincronizando `--site-sticky-offset` con `AdminNav.tsx`, `ConsultantNav.tsx` y `ToastProvider.tsx`, `CartDrawer.tsx` + `CartItemRow.tsx` con medidor dinámico de envío gratis (`BRAND_CONFIG.freeShippingThreshold`), tarjetas con SKU y soporte Light/Dark, `NotificationBell.tsx` en modal portal responsivo para móvil, `PageAtmosphericHeader.tsx`, `AtmosphericChapterSection.tsx`, `FloralAmbientLayer.tsx`, `ScrollContextStage.tsx`, `ThemeContext.tsx` + `ThemeToggleButton.tsx`, catálogo (`/catalogo`), PDP (`/producto/:id`), `Quiénes Somos` (con `AboutWorkShowcase.tsx` de 3 escenas reales editables en CMS y persistidas en MySQL vía `GET/POST /api/Cms/about`), `Eventos`, `Tips`, `Únete`, páginas legales y `404` comparten el sistema de capítulos alternados (`#FAF8F5` Silk Champagne y `#140C0E` / `#1E1113` Espresso Nocturno) con detección automática (`prefers-color-scheme`), cambio manual en barra superior, `<meta name="color-scheme" content="light dark">` anti inversión forzada móvil, detalles botánicos florales visibles también en móvil/tablet y coreografía responsive del frasco en Home (`TABLET_POSES`/`MOBILE_POSES`) junto al proxy LAN (`vite.config.ts` + `utils/apiBase.ts`), conservando intactos todos los campos técnicos del PDP desde backend, `OrderCheckoutModal`, la edición dinámica del CMS, Honeypot/Turnstile, portales operativos y la reactivación automática de productos temporales (`CampaignLifecycleHelper.cs` + `CampaignsController.cs`) al ampliar una campaña vencida. Compatibilidad CSP `blob:` habilitada en `frontend/vercel.json` para previsualización local de medios en producción.
 
 Detalle completo de la iteración ZORVELA C12, extracción multi-producto y verificación E2E en
 [`docs/REBRANDING_ZORVELA_Y_PEDIDO_CARTILLA_C12.md`](docs/REBRANDING_ZORVELA_Y_PEDIDO_CARTILLA_C12.md).
@@ -123,18 +125,24 @@ yanbal-prestige/
 │   │   │   ├── admin/            # AdminNav.tsx, tables & modals de campañas/zonas y anuncios
 │   │   │   ├── consultant/       # ConsultantNav.tsx (Navegación del portal de consultora)
 │   │   │   ├── auth/             # ProtectedRoute.tsx (Guarda de seguridad en rutas privadas)
-│   │   │   ├── common/           # Header con anuncio dinámico MAYA y Footer con iconos SVGL
-│   │   │   ├── cart/             # CartDrawer, CheckoutZoneSelector, OrderCheckoutModal
-│   │   │   ├── home/             # HeroSlider, LineAccordion (Ultraprotección), Videos
-│   │   │   ├── catalog/          # CatalogFilters, ProductCard, CatalogLoadMoreBar, ProductModal
-│   │   │   └── join/             # JoinForm.tsx (Honeypot + Ley 1581 Habeas Data)
+│   │   │   ├── about/            # AboutTimelineChapter y AboutWorkShowcase (escenas reales editables en CMS)
+│   │   │   ├── common/           # BrandLogo (SVG transparente), Header (<aside>+<header> fijos y --site-sticky-offset), Footer, BrandLoaderOverlay, NotificationBell (modal móvil), BackendStatusBanner, ThemeToggleButton, FloralAmbientLayer, ScrollContextStage, PageAtmosphericHeader, AtmosphericChapterSection, ThreeErrorBoundary
+│   │   │   ├── cart/             # CartDrawer, CartItemRow, CheckoutZoneSelector, OrderCheckoutModal
+│   │   │   ├── home/             # HeroSlider, LineAccordion, BotanicalChapterCard, ZorvelaStageOverlay (desktop/tablet/móvil) y Videos
+│   │   │   ├── catalog/          # CatalogFilters, CatalogConciergeBand, ProductCard, CatalogLoadMoreBar, ProductModal
+│   │   │   ├── events/           # EventListCard, eventUtils (capacidad, agenda y formato)
+│   │   │   ├── join/             # JoinFlipCards, JoinRoleCard, JoinForm.tsx (Honeypot + Ley 1581 Habeas Data)
+│   │   │   └── tips/             # TipCard, TipContent, tipUtils
 │   │   ├── views/                # Vistas SPA independientes (Anti-Modales Centralizadas)
-│   │   │   ├── HomeView.tsx      # Vista Inicio
-│   │   │   ├── CatalogView.tsx   # Vista Catálogo dedicada con filtros y "Cargar más productos"
-│   │   │   ├── AboutView.tsx     # Vista Quiénes Somos (Bento Grid)
-│   │   │   ├── EventsView.tsx    # Vista Agenda y Talleres de Automaquillaje
-│   │   │   ├── JoinView.tsx      # Vista Sé Consultora
-│   │   │   ├── NotFoundView.tsx  # Vista de Error 404 Refero AAA
+│   │   │   ├── HomeView.tsx      # Vista Inicio 2.5D/3D (Three.js GoldDustScene)
+│   │   │   ├── CatalogView.tsx   # Vista Catálogo con capítulos Silk/Nocturno, filtros especulares y CatalogConciergeBand
+│   │   │   ├── ProductDetailView.tsx # Ficha PDP con zoom óptico/táctil, tarjetas .specular-glass-warm y campos backend intactos
+│   │   │   ├── AboutView.tsx     # Vista Quiénes Somos (Silk/Nocturno + AboutWorkShowcase + AboutTimelineChapter)
+│   │   │   ├── EventsView.tsx    # Vista Agenda VIP Nocturna, EventListCard y galería CMS dinámica
+│   │   │   ├── TipsView.tsx      # Vista Tips & Consejos (capítulos Silk/Nocturno) + TipDetailView editorial
+│   │   │   ├── JoinView.tsx      # Vista Sé Consultora con cabecera nocturna y tarjetas 3D
+│   │   │   ├── LegalView.tsx     # Documentos dinámicos Términos, Privacidad, Cookies y Reembolsos
+│   │   │   ├── NotFoundView.tsx  # Vista de Error 404 Espresso Nocturno & Oro Champán
 │   │   │   ├── admin/            # Páginas Centralizadas de Administración
 │   │   │   │   ├── AdminLoginView.tsx         # Login por correo con redirección por rol
 │   │   │   │   ├── AdminDashboardView.tsx     # Métricas y KPIs de ventas de campaña
@@ -148,9 +156,12 @@ yanbal-prestige/
 │   │   │   │   └── ConsultantCatalogView.tsx  # Buscador rápido de códigos SKU
 │   │   │   └── auth/
 │   │   │       └── ResetPasswordView.tsx      # Cambio de clave por PIN OTP (Cero SMTP)
-│   │   ├── hooks/                # useCacheSync.ts (Caché SWR 0ms) y useIdleTimer.ts (15m logout)
-│   │   ├── context/              # CartContext.tsx, AuthContext.tsx y ConfigContext.tsx
-│   │   ├── data/                 # catalogData.ts (Mock tipado con datos de Yanbal)
+│   │   ├── hooks/                # useCacheSync.ts, useIdleTimer.ts, useMaintenanceGate.ts, useTheme.ts, useScrollChoreography.ts y usePointerParallax.ts
+│   │   ├── scenes/               # GoldDustScene.ts (Three.js lazy GPU particles con dispose & offscreen pause)
+│   │   ├── shaders/              # goldDustShader.ts (GLSL)
+│   │   ├── context/              # CartContext.tsx, AuthContext.tsx, ConfigContext.tsx y ThemeContext.tsx (Claro/Oscuro auto + manual)
+│   │   ├── data/                 # catalogData.ts, aboutScenes.ts y homeMotionKeyframes.ts (poses scroll-driven desktop/tablet/móvil)
+│   │   ├── utils/                # apiBase.ts (proxy LAN same-origin), routeScope.ts (rutas operativas) y telemetryTracker.ts
 │   │   ├── types/                # index.ts (Contratos TypeScript estrictos)
 │   │   └── App.tsx               # Enrutador principal BrowserRouter con rutas protegidas
 ├── backend/                      # API REST en ASP.NET Core 10 Web API (Clean Architecture)
@@ -160,7 +171,7 @@ yanbal-prestige/
 │       │   ├── Background/       # DatabaseBackupWorker.cs (Backups diarios & purga 30 días)
 │       │   ├── Implementations/  # Catalog, Cms, MediaStorage (WebP 82%), Turnstile
 │       │   └── Interfaces/       # IAuthService, ICatalogService, ICmsService, etc.
-│       ├── Entities/             # Product, User, ConsultantClient, HeroSlide, VideoTip, etc.
+│       ├── Entities/             # Product, User, ConsultantClient, HeroSlide, VideoTip, SiteSectionConfig, etc.
 │       ├── DTOs/                 # AuthDtos, CatalogDtos, CrmDtos, CmsDtos, MediaDtos
 │       ├── Common/               # Enums & Security (TurnstileSettings)
 │       ├── Data/                 # AppDbContext (Fluent API B-Trees) & DbInitializer (Seed Yuli)
@@ -207,14 +218,20 @@ En lugar de forzar al usuario a scrollear una página kilométrica, se implement
 * Implementado con `CartContext` y sincronizado en `localStorage`.
 * Slide-over lateral que calcula subtotales, permite sumar/restar unidades y exporta el pedido formateado en un solo clic hacia el WhatsApp de la consultora con el detalle consolidado.
 
-### 5. Acordeón de Imágenes de Líneas (Inspirado en Yanbal Ultraprotección)
-* Módulo interactivo horizontal (`LineAccordion.tsx`) que permite desplegar los 4 pilares: *Total Block Ultraprotección*, *Sentiva Extracto Divino*, *Perfumería Ccori* y *Joyería Bañada en Oro*, mostrando claims dermatológicos y redirigiendo al catálogo filtrado por esa categoría.
+### 5. Hero Botánico 2.5D + Capítulos Scroll-Driven (`ZorvelaStageOverlay` + `GoldDustScene`)
+* Inspirado en el flujo cinematográfico de *MotionSites Honey Bee* y el estándar [`cinematic-3d-web`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/.agents/skills/cinematic-3d-web/SKILL.md), adaptado al catálogo y marca **ZORVELA**:
+  * **Capas Botánicas RGBA (`public/images/home/`):** Fondos bokeh (`hero-bokeh-silk.webp`, `chapter-nocturnal-bokeh.webp`), protagonista flotante (`zorvela-serum-cutout.png`) y pétalos de orquídea/caléndula con recorte alfa limpio y parallax GPU (`[data-parallax-speed]`).
+  * **Partículas Doradas WebGL (`GoldDustScene.ts` + `goldDustShader.ts`):** Cargadas de forma diferida (`React.lazy` + `ThreeErrorBoundary`) con pausa fuera de pantalla (`IntersectionObserver`), límite de DPR (`<= 1.75`), recuperación ante pérdida de contexto y liberación completa (`.dispose()`).
+  * **100 % Dinámico desde CMS:** `HeroSlider.tsx` mantiene los slides configurables (`heroSlides`) sin widgets flotantes; `LineAccordion.tsx` + `BotanicalChapterCard.tsx` (capítulos `01..04`), `DigitalCatalogBanner.tsx` (capítulo `05` oscuro nocturno) y `VideoSection.tsx` (capítulo `06` con tarjetas especulares y modal por portal) comparten una sola línea visual continua.
+  * **Sistema de Carga Global (`loadingBus.ts` + `useGlobalLoading.ts` + `BrandLoaderOverlay.tsx`):** Cortina inicial breve, barra superior animada en cambios de ruta/lecturas e indicador flotante en mutaciones con tope automático de seguridad (12 s).
+  * **Arranque Local Unificado:** [`scripts/start-zorvela-local.ps1`](file:///c:/Users/NITRO%20ACER/Desktop/proyectos%20con%20ia/yanbal-prestige/scripts/start-zorvela-local.ps1) y acceso en escritorio (`Iniciar_ZORVELA.bat`) para iniciar API `.NET 10` (`:5075`), Vite (`:5173`) y comprobar `MySQL80`.
 
 ### 6. Iconografía Vectorial Oficial (SVGL)
 * Erradicación de enlaces en texto plano. Uso de vectores SVG oficiales de [SVGL](https://svgl.app/) para WhatsApp, Instagram y TikTok, con efectos hover suaves.
 
 ### 7. Multimedia en Productos y Eventos (fotos + videos)
 * Componentes reutilizables en `src/components/media/` (`MediaUploader`, `MediaDropzone`, `MediaThumb`, `MediaFrame`, `MediaViewer`, `MediaGallery`).
+* `MediaViewer` se monta mediante `createPortal(..., document.body)` para aislarse de transformaciones CSS en tarjetas (`.card-luxury:hover`) y emplea `fit="contain"` para mostrar fotos verticales, cuadradas y videos sin recorte.
 * La galería del producto reemplaza la imagen única: principal + miniaturas + zoom óptico solo en fotos + visor a pantalla completa con teclado.
 * Eventos usan la variante compacta con contador y visor.
 * Formatos: JPG, PNG, WebP, AVIF, BMP (8 MB) · MP4, MOV, WebM, M4V (150 MB) · hasta 10 archivos por elemento · también acepta enlaces de YouTube y Vimeo.
@@ -323,6 +340,11 @@ En una base vacía no hace falta: EF crea todo desde las entidades. Para una bas
 11. **Filtrado Perimetral Anti-Bots y Anti-Correo Desechable (`BotFilterMiddleware.cs`):**
     * Bloquea con `HTTP 403 Forbidden` herramientas automatizadas de escaneo/explotación (`sqlmap`, `nikto`, `masscan`, `wpscan`, `acunetix`, `nuclei`, etc.) y exige cabecera `User-Agent` legítima en cualquier operación de mutación (`POST`, `PUT`, `PATCH`, `DELETE`).
     * En `/api/Leads/join`, bloquea dominios de correo desechables (`yopmail`, `mailinator`, `tempmail`, `guerrillamail`, etc.).
+12. **Blindaje Estructural de Modo Mantenimiento (`useMaintenanceGate.ts` + `MaintenanceModeMiddleware.cs`):**
+    * **Frontend sin DOM oculto:** Cuando el cortacircuitos de mantenimiento está activo, `App.tsx` desmonta por completo `<Header />`, `<Routes />`, `<Footer />` y `<CartDrawer />`, dejando únicamente `MaintenanceScreen` (o las rutas de recuperación `/admin/login` y `/recuperar-clave`). Eliminar el nodo en DevTools no expone vistas ni datos.
+    * **Verificación en Servidor:** Los permisos de `SUPER_ADMIN` (`Developer`) se confirman contra `/api/Auth/me` (no por manipulación de `localStorage`) y `MaintenanceModeMiddleware.cs` restringe la exención de Auth estrictamente a `login`, `me`, `request-pin` y `reset-password` (bloqueando `/api/Auth/users` con `HTTP 503`).
+13. **Nueva Venta Responsiva (`NewSaleView.tsx`, `SaleCartTable.tsx`, `SaleProductTable.tsx`):**
+    * Controles de cantidad (`-` / `+`), botón explícito `Quitar` (`Trash2`) y decremento a `0` adaptados sin recorte horizontal en el panel lateral (`Paso 3 Pedido`), junto con indicador en vivo `En pedido: N` en la tabla de catálogo (`Paso 2`).
 
 ---
 

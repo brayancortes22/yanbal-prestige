@@ -1,8 +1,10 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using YanbalPrestige.Api.Common.Security;
+using YanbalPrestige.Api.DTOs;
 using YanbalPrestige.Api.Entities;
 using YanbalPrestige.Api.Services.Interfaces;
 
@@ -137,5 +139,57 @@ public class CmsController : ControllerBase
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         await _audit.LogAsync(actor, "ELIMINAR_EVENTO", "eventos", id, null, ip);
         return Ok(new { success = s });
+    }
+
+    [HttpGet("about")]
+    [AllowAnonymous]
+    [OutputCache(NoStore = true, Duration = 0)]
+    public async Task<IActionResult> GetAboutSection()
+    {
+        var section = await _cmsService.GetSiteSectionAsync("about");
+        return Ok(new
+        {
+            key = "about",
+            jsonPayload = section?.JsonPayload,
+            updatedAt = section?.UpdatedAt,
+        });
+    }
+
+    [HttpPost("about")]
+    [Authorize(Roles = AuthRoles.ContentManagers)]
+    public async Task<IActionResult> SaveAboutSection([FromBody] SiteSectionPayloadDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.JsonPayload) || dto.JsonPayload.Length > 262_144)
+            return BadRequest(new { message = "Contenido inválido o demasiado extenso." });
+
+        try
+        {
+            using var doc = JsonDocument.Parse(dto.JsonPayload);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return BadRequest(new { message = "El contenido debe ser un objeto JSON válido." });
+
+            if (doc.RootElement.TryGetProperty("workScenes", out var scenes) && scenes.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var scene in scenes.EnumerateArray())
+                {
+                    if (scene.TryGetProperty("image", out var imgProp) && imgProp.ValueKind == JsonValueKind.String)
+                    {
+                        var imgUrl = imgProp.GetString();
+                        if (!Services.Implementations.ProductValidationHelper.IsSafeMediaUrl(imgUrl))
+                            return BadRequest(new { message = "Una o más imágenes de escenas no tienen una URL segura." });
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return BadRequest(new { message = "Formato JSON inválido para Quiénes Somos." });
+        }
+
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var saved = await _cmsService.SaveSiteSectionAsync("about", dto.JsonPayload, actor);
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        await _audit.LogAsync(actor, "GUARDAR_QUIENES_SOMOS", "configuracion_secciones", "about", null, ip);
+        return Ok(new { key = saved.Key, jsonPayload = saved.JsonPayload, updatedAt = saved.UpdatedAt });
     }
 }

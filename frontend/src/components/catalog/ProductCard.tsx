@@ -37,19 +37,27 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   };
 
   return (
-    <div className={`product-card card-luxury rounded-3xl overflow-hidden flex flex-col justify-between group ${
+    <div className={`product-card card-luxury specular-glass-warm rounded-3xl overflow-hidden flex flex-col justify-between group ${
       isOutOfStock ? 'opacity-70 grayscale-[25%]' : ''
     }`}>
       
-      {/* Contenedor Imagen */}
+      {/* Contenedor Imagen con baño cálido sutil para integrar cualquier foto CMS */}
       <div
         onClick={handleNavigateToPDP}
-        className="relative aspect-square bg-stone-50 overflow-hidden cursor-pointer"
+        className="relative aspect-square bg-[#F5EFE8] dark:bg-[#231417] overflow-hidden cursor-pointer"
       >
         <img
           src={product.image}
           alt={product.name}
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(250,248,245,0.06) 0%, transparent 55%, rgba(30,17,19,0.08) 100%)',
+          }}
         />
 
         {isOutOfStock ? (
@@ -59,12 +67,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         ) : (
           <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
             {promoLabel && (
-              <span className="bg-orange-600 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+              <span className="bg-brand-apricot text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
                 {promoLabel}
               </span>
             )}
             {product.badge && (
-              <span className="bg-stone-900/90 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
+              <span className="bg-[#1E1113]/90 text-[#FAF8F5] text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
                 {product.badge}
               </span>
             )}
@@ -93,25 +101,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       {/* Info y Acciones */}
       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
         <div onClick={handleNavigateToPDP} className="cursor-pointer">
-          <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest block">
+          <span className="text-[10px] font-bold text-brand-apricot-dark dark:text-brand-gold-soft uppercase tracking-widest block">
             {product.categoryLabel}
           </span>
-          <h3 className="font-editorial text-base sm:text-lg font-bold text-stone-900 mt-1 line-clamp-2 group-hover:text-orange-600 transition-colors">
+          <h3 className="font-editorial text-base sm:text-lg font-bold text-stone-900 dark:text-[#FAF8F5] mt-1 line-clamp-2 group-hover:text-brand-apricot dark:group-hover:text-brand-gold-soft transition-colors">
             {product.name}
           </h3>
-          <p className="text-xs text-stone-500 mt-1 line-clamp-2 leading-relaxed">
+          <p className="text-xs text-stone-500 dark:text-stone-300 mt-1 line-clamp-2 leading-relaxed">
             {product.description}
           </p>
         </div>
 
-        <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
+        <div className="pt-3 border-t border-[#F0E6DC] dark:border-white/10 flex items-center justify-between gap-2">
           <div>
             {product.originalPrice && (
               <span className="text-[11px] text-stone-400 line-through block">
                 ${product.originalPrice.toLocaleString('es-CO')}
               </span>
             )}
-            <span className="text-sm sm:text-base font-bold text-stone-900">
+            <span className="text-sm sm:text-base font-bold text-stone-900 dark:text-[#FAF8F5]">
               ${product.price.toLocaleString('es-CO')} COP
             </span>
           </div>
@@ -127,7 +135,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           ) : (
             <button
               onClick={() => addToCart(product)}
-              className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer hover:scale-105"
+              className="px-3.5 py-2 rounded-xl bg-brand-apricot hover:bg-brand-apricot-dark text-white text-xs font-semibold flex items-center gap-1.5 shadow-[0_8px_18px_-8px_rgba(232,93,54,0.65)] transition-all cursor-pointer hover:scale-105"
             >
               <Plus className="w-4 h-4" />
               <span>Añadir</span>

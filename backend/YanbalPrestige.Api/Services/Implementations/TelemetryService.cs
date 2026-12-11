@@ -70,9 +70,17 @@ public partial class TelemetryService : ITelemetryService
         }
 
         if (rows.Count == 0) return 0;
-        _db.ActivityLogs.AddRange(rows);
-        await _db.SaveChangesAsync(ct);
-        return rows.Count;
+        try
+        {
+            _db.ActivityLogs.AddRange(rows);
+            await _db.SaveChangesAsync(ct);
+            return rows.Count;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudo persistir el lote de telemetría ({Count} eventos).", rows.Count);
+            return 0;
+        }
     }
 
     public async Task RecordServerEventAsync(
@@ -167,6 +175,13 @@ public partial class TelemetryService : ITelemetryService
         var days = Math.Clamp(daysOlderThan, 1, 365);
         var cutoff = DateTime.UtcNow.AddDays(-days);
         return await _db.ActivityLogs.Where(x => x.CreatedAt < cutoff).ExecuteDeleteAsync(ct);
+    }
+
+    public async Task<int> PurgeErrorsAsync(CancellationToken ct = default)
+    {
+        return await _db.ActivityLogs
+            .Where(x => x.Category == "js_error" || x.Category == "api_error" || x.Severity == "error" || x.Severity == "critical")
+            .ExecuteDeleteAsync(ct);
     }
 
     private async Task<(string? ActorId, string ActorName, string? ActorEmail, string ActorRole)> ResolveActorAsync(string? actorId, CancellationToken ct)

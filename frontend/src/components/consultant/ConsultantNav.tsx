@@ -95,7 +95,7 @@ export const ConsultantNav: React.FC = () => {
         </div>
       </div>
 
-      <div className="sticky top-20 z-30 border-b border-stone-200/80 bg-white/95 shadow-xs backdrop-blur">
+      <div className="sticky top-[var(--site-sticky-offset,112px)] z-30 border-b border-stone-200/80 bg-white/95 shadow-xs backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <nav className="no-scrollbar flex items-center gap-1 overflow-x-auto py-2.5">
             {navItems.map((item) => {

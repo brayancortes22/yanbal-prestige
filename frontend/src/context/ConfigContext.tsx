@@ -37,7 +37,14 @@ import {
 } from '../data/catalogData';
 import { tipsData } from '../data/tipsData';
 import { useCacheSync } from '../hooks/useCacheSync';
-import { api, isApiConfigured } from '../services/api';
+import { DEFAULT_ABOUT_SCENES, DEFAULT_ABOUT_TIMELINE } from '../data/aboutScenes';
+import {
+  api,
+  BACKEND_OFFLINE_MESSAGE,
+  isApiConfigured,
+  MaintenanceModeError,
+} from '../services/api';
+import { isOperationalRoute } from '../utils/routeScope';
 import type { ApiClient, ApiUser } from '../services/apiMappers';
 import {
   mapApiClient,
@@ -112,6 +119,8 @@ const defaultJoinContent: JoinContentConfig = {
 };
 
 const defaultAbout: AboutContentConfig = {
+  timeline: DEFAULT_ABOUT_TIMELINE,
+  workScenes: DEFAULT_ABOUT_SCENES,
   historyTag: 'Nuestra Historia & Propósito',
   historyTitle: 'Quiénes Somos',
   historyDesc: 'Somos una comunidad de líderes y consultoras de belleza que fusionamos la ciencia cosmética de Yanbal con un acompañamiento cercano para potenciar tu autoestima y bienestar.',
@@ -338,7 +347,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // locales solo se usan en modo demostración explícito.
   const prefix = apiMode ? 'api_' : '';
   const { data: announcements, updateData: setAnnouncements } = useCacheSync<AnnouncementConfig>('announcements_v4', defaultAnnouncements);
-  const { data: aboutContent, updateData: setAboutContent } = useCacheSync<AboutContentConfig>('about_content_v2', defaultAbout);
+  const { data: aboutContent, updateData: setAboutContentState } = useCacheSync<AboutContentConfig>('about_content_v2', defaultAbout);
   const { data: joinContent, updateData: setJoinContent } = useCacheSync<JoinContentConfig>('join_content_v1', defaultJoinContent);
   const { data: products, updateData: setProducts } = useCacheSync<Product[]>(`${prefix}products_v1`, apiMode ? [] : productsData);
   const { data: users, updateData: setUsers } = useCacheSync<AppUser[]>(`${prefix}users_v1`, apiMode ? [] : initialUsers);
@@ -365,9 +374,15 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const reportApiError = (error: unknown, fallback: string) => {
-    const message = error instanceof Error ? error.message : 'Error de conexión con la API.';
-    setApiError(message);
-    notify(`${fallback}: ${message}`, 'error');
+    const rawMessage = error instanceof Error ? error.message : 'Error de conexión con la API.';
+    const isStaffView =
+      typeof window !== 'undefined' && isOperationalRoute(window.location.pathname);
+    const displayMessage =
+      rawMessage === BACKEND_OFFLINE_MESSAGE && !isStaffView
+        ? 'Presentamos intermitencia temporal al conectar. Intenta de nuevo en unos momentos.'
+        : rawMessage;
+    setApiError(rawMessage);
+    notify(`${fallback}: ${displayMessage}`, 'error');
   };
 
   // Cache-first: pinta lo que ya está en localStorage y revalida en silencio.
@@ -383,7 +398,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         const canManageAll = isAuthenticated && (role === 'DIRECTORA' || role === 'ASISTENTE' || role === 'SUPER_ADMIN');
         const isStaff = isAuthenticated && role !== 'CLIENTE';
-        const [remoteProducts, remoteSlides, remoteEvents, remoteVideos, remoteTips, remoteCampaigns, remoteZones] =
+        const [remoteProducts, remoteSlides, remoteEvents, remoteVideos, remoteTips, remoteCampaigns, remoteZones, remoteAbout] =
           await Promise.all([
             isStaff ? api.getStaffProducts(!canManageAll) : api.getProducts(true),
             api.getHeroSlides(),
@@ -394,6 +409,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               : api.getTips(),
             api.getCampaigns(false).catch(() => null),
             api.getZones(!canManageAll).catch(() => null),
+            api.getAboutSection().catch(() => null),
           ]);
 
         if (!cancelled && remoteProducts) {
@@ -404,6 +420,21 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         if (!cancelled && remoteCampaigns) {
           setCampaigns(remoteCampaigns);
+          const liveCampaign = remoteCampaigns.find(
+            (c) => c.isActive && Date.parse(c.endDate) > Date.now()
+          );
+          if (liveCampaign) {
+            setAnnouncements((prev) => {
+              const prevEndMs = prev.campaignEndDate ? Date.parse(prev.campaignEndDate) : 0;
+              if (Number.isFinite(prevEndMs) && prevEndMs > Date.now()) return prev;
+              return {
+                ...prev,
+                campaignName: liveCampaign.name,
+                campaignEndDate: liveCampaign.endDate,
+                updatedAt: new Date().toISOString(),
+              };
+            });
+          }
         }
         if (!cancelled && remoteZones && remoteZones.length > 0) {
           setZones(remoteZones);
@@ -419,6 +450,25 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
         if (!cancelled && remoteTips && remoteTips.length > 0) {
           setTips(remoteTips.map(mapApiTip).sort((a, b) => a.order - b.order));
+        }
+        if (!cancelled && remoteAbout?.jsonPayload) {
+          try {
+            const parsedAbout = JSON.parse(remoteAbout.jsonPayload) as Partial<AboutContentConfig>;
+            setAboutContentState({
+              ...defaultAbout,
+              ...parsedAbout,
+              timeline:
+                parsedAbout.timeline && parsedAbout.timeline.length > 0
+                  ? parsedAbout.timeline
+                  : defaultAbout.timeline,
+              workScenes:
+                parsedAbout.workScenes && parsedAbout.workScenes.length > 0
+                  ? parsedAbout.workScenes
+                  : defaultAbout.workScenes,
+            });
+          } catch {
+            // Mantener valores actuales si el JSON remoto está dañado
+          }
         }
 
         if (!isAuthenticated) {
@@ -474,6 +524,8 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setClients(remoteClients.map(mapApiClient));
         setOrders(remoteOrders.map(mapApiOrder));
       } catch (error) {
+        // Durante mantenimiento el sitio muestra MaintenanceScreen sin apilar toasts de error.
+        if (error instanceof MaintenanceModeError) return;
         // En una revalidación silenciosa no se interrumpe al usuario; solo
         // se registra el error para diagnóstico.
         if (!cancelled && !silent) reportApiError(error, 'No se pudieron cargar los datos');
@@ -498,9 +550,22 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     void load(false);
 
+    let wasOffline = false;
+    const onBackendStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ online?: boolean }>).detail;
+      if (!detail) return;
+      if (!detail.online) {
+        wasOffline = true;
+      } else if (wasOffline) {
+        wasOffline = false;
+        void load(true);
+      }
+    };
+
     const revalidate = () => {
       if (document.visibilityState === 'visible') void load(true);
     };
+    window.addEventListener('zorvela:backend-status', onBackendStatus);
     window.addEventListener('focus', revalidate);
     document.addEventListener('visibilitychange', revalidate);
     const interval = window.setInterval(() => void load(true), 120_000);
@@ -508,6 +573,7 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       cancelled = true;
       window.clearInterval(interval);
+      window.removeEventListener('zorvela:backend-status', onBackendStatus);
       window.removeEventListener('focus', revalidate);
       document.removeEventListener('visibilitychange', revalidate);
     };
@@ -1191,6 +1257,35 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       const saved = await api.saveCampaign(campaign);
       setCampaigns((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
+
+      const canManageAll =
+        isAuthenticated && (role === 'DIRECTORA' || role === 'ASISTENTE' || role === 'SUPER_ADMIN');
+      const isStaff = isAuthenticated && role !== 'CLIENTE';
+      const remoteProducts = await (
+        isStaff ? api.getStaffProducts(!canManageAll) : api.getProducts(true)
+      ).catch(() => null);
+      if (remoteProducts) {
+        setProducts(remoteProducts.map(mapApiProduct));
+      }
+
+      if (saved.isActive && saved.endDate) {
+        setAnnouncements((prev) => {
+          const isStale =
+            !prev.campaignEndDate || Date.parse(prev.campaignEndDate) <= Date.now();
+          const matchesCampaign = prev.campaignName
+            .toLowerCase()
+            .includes(saved.code.toLowerCase());
+          if (!isStale && !matchesCampaign) return prev;
+          return {
+            ...prev,
+            campaignName: saved.name,
+            campaignEndDate: saved.endDate,
+            updatedAt: new Date().toISOString(),
+          };
+        });
+      }
+
+      await refreshNotifications();
       return saved;
     } catch (error) {
       reportApiError(error, 'No se pudo guardar la campaña');
@@ -1202,9 +1297,12 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!apiMode) return;
     try {
       const res = await api.expireDueCampaigns();
+      const canManageAll =
+        isAuthenticated && (role === 'DIRECTORA' || role === 'ASISTENTE' || role === 'SUPER_ADMIN');
+      const isStaff = isAuthenticated && role !== 'CLIENTE';
       const [remoteCampaigns, remoteProducts] = await Promise.all([
         api.getCampaigns(false),
-        api.getProducts(false),
+        isStaff ? api.getStaffProducts(!canManageAll) : api.getProducts(true),
       ]);
       if (remoteCampaigns) setCampaigns(remoteCampaigns);
       if (remoteProducts) setProducts(remoteProducts.map(mapApiProduct));
@@ -1283,6 +1381,14 @@ export const ConfigProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch (error) {
       if (!(error instanceof TypeError)) reportApiError(error, 'No se pudo cambiar el estado del sector');
     }
+  };
+
+  const setAboutContent = (next: AboutContentConfig) => {
+    setAboutContentState(next);
+    if (!apiMode) return;
+    void api
+      .saveAboutSection(JSON.stringify(next))
+      .catch((error) => reportApiError(error, 'No se pudo guardar Quiénes Somos'));
   };
 
   const deleteZone = async (id: string) => {

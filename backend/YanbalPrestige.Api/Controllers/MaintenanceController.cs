@@ -117,16 +117,6 @@ public class MaintenanceController : ControllerBase
     [Authorize(Roles = AuthRoles.Owners)]
     public async Task<IActionResult> GetHealthSummary()
     {
-        var dbOk = await _db.Database.CanConnectAsync();
-        var totalProducts = await _db.Products.CountAsync();
-        var activeProducts = await _db.Products.CountAsync(p => p.IsActive);
-        var outOfStock = await _db.Products.CountAsync(p => p.IsActive && p.Stock != null && p.Stock <= 0);
-        var lowStock = await _db.Products.CountAsync(p => p.IsActive && p.Stock != null && p.Stock > 0 && p.Stock <= p.MinStockAlert);
-        var activeCampaigns = await _db.Campaigns.CountAsync(c => c.IsActive);
-        var activeZones = await _db.CoverageZones.CountAsync(z => z.IsActive);
-        var totalUsers = await _db.Users.CountAsync(u => u.IsActive);
-        var totalOrders = await _db.Orders.CountAsync();
-
         var backupDir = Path.Combine(AppContext.BaseDirectory, "backups");
         var backups = Directory.Exists(backupDir)
             ? Directory.GetFiles(backupDir, "*.sql")
@@ -137,13 +127,47 @@ public class MaintenanceController : ControllerBase
                 .ToList<object>()
             : new List<object>();
 
+        var dbOk = await _db.Database.CanConnectAsync(HttpContext.RequestAborted);
+        if (!dbOk)
+        {
+            return Ok(new
+            {
+                status = "degraded",
+                environment = _env.EnvironmentName,
+                serverTimeUtc = DateTime.UtcNow,
+                colombiaTime = DateTime.UtcNow.AddHours(-5),
+                databaseConnected = false,
+                metrics = new
+                {
+                    totalProducts = 0,
+                    activeProducts = 0,
+                    outOfStock = 0,
+                    lowStock = 0,
+                    activeCampaigns = 0,
+                    activeZones = 0,
+                    totalUsers = 0,
+                    totalOrders = 0
+                },
+                backups
+            });
+        }
+
+        var totalProducts = await _db.Products.CountAsync(HttpContext.RequestAborted);
+        var activeProducts = await _db.Products.CountAsync(p => p.IsActive, HttpContext.RequestAborted);
+        var outOfStock = await _db.Products.CountAsync(p => p.IsActive && p.Stock != null && p.Stock <= 0, HttpContext.RequestAborted);
+        var lowStock = await _db.Products.CountAsync(p => p.IsActive && p.Stock != null && p.Stock > 0 && p.Stock <= p.MinStockAlert, HttpContext.RequestAborted);
+        var activeCampaigns = await _db.Campaigns.CountAsync(c => c.IsActive, HttpContext.RequestAborted);
+        var activeZones = await _db.CoverageZones.CountAsync(z => z.IsActive, HttpContext.RequestAborted);
+        var totalUsers = await _db.Users.CountAsync(u => u.IsActive, HttpContext.RequestAborted);
+        var totalOrders = await _db.Orders.CountAsync(HttpContext.RequestAborted);
+
         return Ok(new
         {
-            status = dbOk ? "healthy" : "degraded",
+            status = "healthy",
             environment = _env.EnvironmentName,
             serverTimeUtc = DateTime.UtcNow,
             colombiaTime = DateTime.UtcNow.AddHours(-5),
-            databaseConnected = dbOk,
+            databaseConnected = true,
             metrics = new
             {
                 totalProducts,

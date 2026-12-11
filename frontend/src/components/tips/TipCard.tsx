@@ -22,12 +22,12 @@ export const TipCard: React.FC<Props> = ({ tip, variant = 'default' }) => {
   return (
     <Link
       to={`/tips/${tip.id}`}
-      className={`card-luxury rounded-3xl overflow-hidden group flex ${
+      className={`card-luxury specular-glass-warm rounded-3xl overflow-hidden group flex ${
         isFeatured ? 'flex-col md:flex-row' : 'flex-col'
       }`}
     >
       <div
-        className={`relative overflow-hidden bg-stone-100 ${
+        className={`relative overflow-hidden bg-[#F5EFE8] ${
           isFeatured ? 'md:w-1/2 aspect-[16/10] md:aspect-auto md:min-h-[280px]' : 'aspect-[16/10]'
         }`}
       >
@@ -65,23 +65,23 @@ export const TipCard: React.FC<Props> = ({ tip, variant = 'default' }) => {
           </div>
 
           <h3
-            className={`font-editorial font-bold text-stone-900 leading-snug ${
+            className={`font-editorial font-bold text-stone-900 dark:text-[#FAF8F5] leading-snug ${
               isFeatured ? 'text-2xl sm:text-3xl' : 'text-lg'
             }`}
           >
             {tip.title}
           </h3>
 
-          <p className={`text-stone-500 leading-relaxed ${isFeatured ? 'text-sm' : 'text-xs line-clamp-3'}`}>
+          <p className={`text-stone-500 dark:text-stone-300 leading-relaxed ${isFeatured ? 'text-sm' : 'text-xs line-clamp-3'}`}>
             {tip.summary}
           </p>
         </div>
 
-        <div className="flex items-center justify-between pt-3 border-t border-stone-100">
-          <span className="text-[11px] text-stone-400">
+        <div className="flex items-center justify-between pt-3 border-t border-[#F0E6DC] dark:border-white/10">
+          <span className="text-[11px] text-stone-400 dark:text-stone-400">
             {tip.author} · {formatTipDate(tip.createdAt)}
           </span>
-          <span className="text-[11px] font-bold text-orange-600 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-brand-apricot-dark dark:text-brand-gold-soft flex items-center gap-1">
             Leer <ArrowUpRight className="w-3.5 h-3.5" />
           </span>
         </div>

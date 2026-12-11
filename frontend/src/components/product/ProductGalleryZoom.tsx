@@ -85,8 +85,8 @@ export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
               }}
               className={`relative shrink-0 w-16 h-16 sm:w-full sm:h-20 rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
                 index === activeIndex
-                  ? 'border-orange-500 shadow-sm'
-                  : 'border-stone-200 hover:border-stone-400'
+                  ? 'border-brand-apricot shadow-sm'
+                  : 'border-[#E6DACD] hover:border-brand-apricot/40'
               }`}
               aria-label={`Ver recurso ${index + 1} de ${product.name}`}
             >
@@ -114,7 +114,7 @@ export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           style={{ touchAction: touchZoomActive ? 'none' : 'pan-y' }}
-          className={`relative aspect-square w-full rounded-3xl overflow-hidden bg-white border border-stone-200/80 shadow-sm select-none group ${
+          className={`relative aspect-square w-full rounded-3xl overflow-hidden specular-glass-warm select-none group ${
             isImage ? 'cursor-crosshair' : ''
           }`}
         >
@@ -140,7 +140,7 @@ export const ProductGalleryZoom: React.FC<Props> = ({ product }) => {
           )}
 
           {product.badge && (
-            <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-stone-900/90 text-white text-[11px] font-bold uppercase tracking-wider backdrop-blur-md shadow-md">
+            <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-[#1E1113]/90 text-[#FAF8F5] text-[11px] font-bold uppercase tracking-wider backdrop-blur-md shadow-md">
               {product.badge}
             </span>
           )}

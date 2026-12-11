@@ -24,7 +24,12 @@ export const AdminCampaignsTableSection: React.FC = () => {
   const handleSave = async (campaign: Partial<CampaignItem>) => {
     const saved = await saveCampaign(campaign);
     if (saved) {
-      notify(`Campaña ${saved.code} guardada correctamente.`);
+      const reactivated = saved.reactivatedProductsCount ?? 0;
+      notify(
+        reactivated > 0
+          ? `Campaña ${saved.code} ampliada y ${reactivated} producto(s) de temporada reactivado(s).`
+          : `Campaña ${saved.code} guardada correctamente.`
+      );
     }
     return saved;
   };
@@ -163,6 +168,13 @@ export const AdminCampaignsTableSection: React.FC = () => {
         <CampaignFormModal
           key={editingCampaign?.id || 'new'}
           initialCampaign={editingCampaign}
+          pausedSeasonalCount={
+            editingCampaign?.id
+              ? products.filter(
+                  (p) => p.campaignId === editingCampaign.id && !p.isPermanent && !p.active
+                ).length
+              : 0
+          }
           onClose={() => setModalOpen(false)}
           onSave={handleSave}
         />

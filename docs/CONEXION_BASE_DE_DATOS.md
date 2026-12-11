@@ -116,6 +116,18 @@ Credenciales de los seeds (solo desarrollo):
 - **Cancelaciones y reembolsos**: `PUT /api/Orders/{id}/payments` acepta
   movimientos negativos con método `reembolso`; una factura anulada conserva
   su historial para auditoría.
+- **Transacciones atómicas, manejo global de errores y backend apagado**:
+  `OrdersController.Create`, `OrdersController.UpdatePayments` y
+  `CatalogService.SaveProductBatchAsync` ejecutan sus cambios dentro de
+  transacciones SQL atómicas (`BeginTransactionAsync`) con rollback automático si
+  falla cualquier paso; `AuditService.LogAsync` usa su propio `IServiceScopeFactory`
+  aislado para no contaminar ni adelantar commits del `ChangeTracker` principal.
+  `GlobalExceptionMiddleware` responde JSON estructurado (`503` con
+  `databaseUnavailable: true` ante caídas de MySQL, `409` en conflictos de
+  concurrencia/duplicados), `GetHealthSummary` responde estado `degraded` sin
+  crashear con `500`, y en el frontend `api.ts` + `BackendStatusBanner` muestran
+  aviso claro cuando el backend está apagado (sin reportar `"Credenciales incorrectas"`
+  al intentar iniciar sesión).
 
 ## 5. Pruebas ejecutadas
 

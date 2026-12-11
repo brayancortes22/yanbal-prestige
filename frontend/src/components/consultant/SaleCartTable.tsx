@@ -9,7 +9,10 @@ interface SaleCartTableProps {
   onRemove: (productId: string) => void;
 }
 
-/** Carrito en formato tabla, con la foto del producto en cada línea. */
+/**
+ * Carrito compacto adaptable al panel lateral de Nueva Venta.
+ * Evita recortes horizontales de controles (+ / - / quitar) en columnas estrechas.
+ */
 export const SaleCartTable: React.FC<SaleCartTableProps> = ({
   items,
   onUpdateQuantity,
@@ -26,82 +29,77 @@ export const SaleCartTable: React.FC<SaleCartTableProps> = ({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-stone-200">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-stone-200 bg-stone-50 text-[10px] font-semibold uppercase text-stone-500">
-          <tr>
-            <th className="px-3 py-2">Producto</th>
-            <th className="px-2 py-2 text-center">Cant.</th>
-            <th className="px-2 py-2 text-right">Subtotal</th>
-            <th className="px-2 py-2" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-stone-100">
-          {items.map((item) => (
-            <tr key={item.productId}>
-              <td className="px-3 py-2">
-                <div className="flex items-center gap-2">
-                  {item.productImage ? (
-                    <img
-                      src={item.productImage}
-                      alt={item.productName}
-                      className="h-9 w-9 rounded-lg border border-stone-200 object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-stone-100">
-                      <ShoppingCart className="h-4 w-4 text-stone-400" />
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-stone-900">
-                      {item.productName}
-                    </span>
-                    <span className="block font-mono text-[10px] text-stone-400">
-                      {item.productCode} · {formatCop(item.unitPrice)}
-                    </span>
-                  </span>
-                </div>
-              </td>
-              <td className="px-2 py-2">
-                <div className="mx-auto flex w-fit items-center rounded-lg border border-stone-200">
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQuantity(item.productId, item.quantity - 1)}
-                    className="cursor-pointer px-1.5 py-0.5 text-stone-500 hover:text-brand-apricot"
-                    aria-label="Quitar una unidad"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className="w-6 text-center font-mono text-[10px] font-bold">
-                    {item.quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateQuantity(item.productId, item.quantity + 1)}
-                    className="cursor-pointer px-1.5 py-0.5 text-stone-500 hover:text-brand-apricot"
-                    aria-label="Agregar una unidad"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-              </td>
-              <td className="px-2 py-2 text-right font-semibold text-stone-900">
-                {formatCop(item.subtotal)}
-              </td>
-              <td className="px-2 py-2 text-right">
-                <button
-                  type="button"
-                  onClick={() => onRemove(item.productId)}
-                  className="cursor-pointer rounded-lg p-1 text-stone-300 hover:bg-rose-50 hover:text-rose-600"
-                  aria-label={`Quitar ${item.productName}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="divide-y divide-stone-100 rounded-2xl border border-stone-200 bg-white">
+      {items.map((item) => (
+        <div key={item.productId} className="p-3 transition-colors hover:bg-stone-50/50">
+          <div className="flex items-start gap-2.5">
+            {item.productImage ? (
+              <img
+                src={item.productImage}
+                alt={item.productName}
+                className="h-10 w-10 shrink-0 rounded-xl border border-stone-200 object-cover"
+              />
+            ) : (
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100">
+                <ShoppingCart className="h-4 w-4 text-stone-400" />
+              </span>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-xs font-semibold leading-snug text-stone-900">
+                {item.productName}
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] text-stone-400">
+                {item.productCode} · {formatCop(item.unitPrice)} c/u
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onRemove(item.productId)}
+              className="shrink-0 cursor-pointer rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+              aria-label={`Quitar ${item.productName}`}
+              title="Quitar producto del pedido"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-2.5 flex items-center justify-between gap-2 pl-[50px]">
+            <div className="inline-flex items-center rounded-xl border border-stone-200 bg-stone-50">
+              <button
+                type="button"
+                onClick={() => onUpdateQuantity(item.productId, item.quantity - 1)}
+                className="cursor-pointer px-2 py-1 text-stone-500 transition-colors hover:text-brand-apricot"
+                aria-label={
+                  item.quantity <= 1
+                    ? `Quitar ${item.productName}`
+                    : `Restar una unidad de ${item.productName}`
+                }
+                title={item.quantity <= 1 ? 'Quitar producto' : 'Restar 1'}
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <span className="w-7 text-center font-mono text-[11px] font-bold text-stone-800">
+                {item.quantity}
+              </span>
+              <button
+                type="button"
+                onClick={() => onUpdateQuantity(item.productId, item.quantity + 1)}
+                className="cursor-pointer px-2 py-1 text-stone-500 transition-colors hover:text-brand-apricot"
+                aria-label={`Agregar una unidad de ${item.productName}`}
+                title="Agregar 1"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            </div>
+
+            <span className="text-xs font-bold tabular-nums text-stone-900">
+              {formatCop(item.subtotal)}
+            </span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 };
